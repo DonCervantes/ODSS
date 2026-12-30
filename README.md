@@ -21,6 +21,20 @@ uv sync --locked
 uv run pytest
 ```
 
+## Escenarios
+
+Una simulación se describe en un archivo TOML. El [ejemplo](escenarios/heliosincrona_500km.toml) explica cada campo.
+
+```python
+from pathlib import Path
+
+from odss.config import load_scenario
+from odss.core.messages import OrbitState
+
+simulation = load_scenario(Path("escenarios/heliosincrona_500km.toml")).simulation()
+simulation.run(lambda t, bus: print(t, bus.latest(OrbitState).r_eci))
+```
+
 ## Documentación
 
 - [Especificaciones técnicas](docs/especificaciones.md)

@@ -1,0 +1,180 @@
+"""Pruebas de la lectura de escenarios."""
+
+import dataclasses
+import math
+import re
+from datetime import UTC, datetime
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import odss.core.eop
+from odss.config import ScenarioError, load_scenario
+from odss.core.bus import Bus
+from odss.core.constants import R_EARTH
+from odss.core.elements import state_to_elements
+from odss.core.integrators import DOP853, RK4
+from odss.core.messages import OrbitState
+from odss.core.time import tt_from_utc
+
+EXAMPLES = sorted((Path(__file__).parents[1] / "escenarios").glob("*.toml"))
+MINIMAL = """\
+version = 1
+[simulacion]
+inicio = 2025-03-01T00:00:00Z
+duracion_s = 600
+intervalo_s = 60
+salida_s = 120
+[orbita]
+altitud_km = 500
+inclinacion_deg = 97.4
+"""
+
+
+def write(folder: Path, text: str) -> Path:
+    path = folder / "prueba.toml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_minimal_file_uses_the_documented_defaults(tmp_path: Path) -> None:
+    scenario = load_scenario(write(tmp_path, MINIMAL))
+    assert scenario.start == datetime(2025, 3, 1, tzinfo=UTC)
+    assert (scenario.duration, scenario.step, scenario.output_step) == (600, 60, 120)
+    assert (scenario.seed, scenario.j2) == (0, True)
+    assert scenario.elements.a == R_EARTH + 500e3
+    assert scenario.elements.i == math.radians(97.4)
+    assert scenario.elements.e == scenario.elements.raan == 0.0
+    assert scenario.integrator == DOP853(1e-10, (1e-8,) * 3 + (1e-12,) * 3, 60.0)
+    assert scenario.source == MINIMAL
+
+
+def test_example_shows_the_real_defaults(tmp_path: Path) -> None:
+    """El ejemplo documenta los valores por defecto: no deben desactualizarse."""
+    path = next(path for path in EXAMPLES if path.stem == "heliosincrona_500km")
+    example = load_scenario(path)
+    minimal = load_scenario(write(tmp_path, MINIMAL))
+    same = dataclasses.replace(
+        minimal,
+        duration=86400.0,
+        output_step=600.0,
+        elements=dataclasses.replace(minimal.elements, raan=math.radians(120.0)),
+        source=example.source,
+    )
+    assert example == same
+
+
+@pytest.mark.parametrize("path", EXAMPLES, ids=lambda path: path.stem)
+def test_examples_are_valid(path: Path) -> None:
+    load_scenario(path)
+
+
+def test_scenario_runs_from_the_configured_orbit(tmp_path: Path) -> None:
+    text = MINIMAL + "raan_deg = 30\nexcentricidad = 0.01\nanomalia_verdadera_deg = 45"
+    states: list[OrbitState] = []
+    scenario = load_scenario(write(tmp_path, text))
+
+    def record(t: float, bus: Bus) -> None:
+        states.append(bus.latest(OrbitState))
+
+    scenario.simulation().run(record)
+    t0 = tt_from_utc(datetime(2025, 3, 1, tzinfo=UTC))
+    np.testing.assert_allclose(
+        [state.t - t0 for state in states], np.arange(0, 601, 120), atol=1e-6
+    )
+    first = state_to_elements(states[0].r_eci, states[0].v_eci)
+    for name in ("a", "e", "i", "raan", "nu"):
+        expected = getattr(scenario.elements, name)
+        assert getattr(first, name) == pytest.approx(expected, rel=1e-9)
+
+
+def test_rk4_forces_and_seed(tmp_path: Path) -> None:
+    text = MINIMAL.replace("salida_s", "semilla = 7\nsalida_s")
+    text += '[fuerzas]\nj2 = false\n[integrador]\ntipo = "rk4"\npaso_s = 10\n'
+    scenario = load_scenario(write(tmp_path, text))
+    assert (scenario.seed, scenario.j2) == (7, False)
+    assert scenario.integrator == RK4(10.0)
+
+
+def test_custom_eop_file_is_relative_to_the_scenario(tmp_path: Path) -> None:
+    source = Path(odss.core.eop.__file__).parent / "data" / "eopc04_2024_2025.txt"
+    lines = [
+        line
+        for line in source.read_text(encoding="utf-8").splitlines()
+        if line.startswith(("#", "2025   2", "2025   3"))
+    ]
+    (tmp_path / "eop.txt").write_text("\n".join(lines), encoding="utf-8")
+    text = MINIMAL.replace("salida_s", 'archivo_eop = "eop.txt"\nsalida_s')
+    load_scenario(write(tmp_path, text))
+    with pytest.raises(ScenarioError, match="fuera de los datos EOP"):
+        load_scenario(write(tmp_path, text.replace("2025-03-01", "2025-06-01")))
+
+
+def test_files_with_a_byte_order_mark_are_accepted(tmp_path: Path) -> None:
+    path = tmp_path / "bloc.toml"
+    path.write_text(MINIMAL, encoding="utf-8-sig")
+    assert load_scenario(path).source == MINIMAL
+
+
+@pytest.mark.parametrize(
+    "line", [line for line in MINIMAL.splitlines() if " = " in line]
+)
+def test_every_required_field_is_reported_when_missing(
+    tmp_path: Path, line: str
+) -> None:
+    key = line.split(" = ")[0]
+    with pytest.raises(ScenarioError, match=rf"prueba.toml: Falta (\w+\.)?{key}"):
+        load_scenario(write(tmp_path, MINIMAL.replace(line, "")))
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "error"),
+    [
+        ("version = 1", "version = 2", "solo lee la 1"),
+        ("version = 1", "version = true", "version debe ser un número entero"),
+        ("version = 1", "version 1", "no es un archivo TOML"),
+        ("version = 1", "version = 1\nfuerzas = 1", "fuerzas debe ser una sección"),
+        ("2025-03-01T00:00:00Z", "2025-03-01T00:00:00", "fecha con hora y zona"),
+        ("2025-03-01T00:00:00Z", "2025-03-01", "fecha con hora y zona"),
+        ("2025-03-01T00:00:00Z", '"2025-03-01T00:00:00Z"', "sin comillas"),
+        ("2025-03-01T00:00:00Z", "2027-03-01T00:00:00Z", "fuera de los datos EOP"),
+        ("duracion_s = 600", "duracion_s = 0", "duracion_s = 0 debe ser mayor que 0"),
+        ("duracion_s = 600", "duracion_s = nan", "duracion_s debe ser finito"),
+        ("duracion_s = 600", 'duracion_s = "600"', "duracion_s debe ser un número"),
+        ("duracion_s = 600", "duracion_s = true", "duracion_s debe ser un número"),
+        ("duracion_s = 600", "duracion_s = 630", "múltiplo del intervalo"),
+        ("duracion_s = 600", "duracion_s = 660", "múltiplo del intervalo de salida"),
+        ("salida_s = 120", "salida_s = 90", "salida_s debe ser múltiplo"),
+        ("salida_s = 120", "salida_s = 1e-9", "salida_s debe ser múltiplo"),
+        ("salida_s = 120", "salida_s = 120\nsemilla = -1", "mayor o igual a 0"),
+        ("salida_s = 120", "salida_s = 120\nsemilla = 1.5", "número entero"),
+        ("salida_s = 120", 'salida_s = 120\narchivo_eop = "x"', "no se puede leer"),
+        ("altitud_km = 500", "altitud_km = 50", "perigeo queda a 50.0 km"),
+        ("altitud_km = 500", "altitud_km = 500000", "entre 100 y 2000 km"),
+        ("altitud_km = 500", "altitud_km = 500\nexcentricidad = 0.1", "perigeo"),
+        ("altitud_km = 500", "altitud_km = 500\nexcentricidad = 1", "menor que 1"),
+        ("altitud_km = 500", "altitud = 500", "Falta orbita.altitud_km"),
+        ("= 97.4", "= 181", "inclinacion_deg = 181 debe ser menor o igual a 180"),
+        ("= 97.4", "= 97.4\nran_deg = 3", "ran_deg no es .*quisiste decir raan_deg"),
+        ("= 97.4", "= 97.4\n[integrado]", "quisiste decir integrador"),
+        ("= 97.4", "= 97.4\n[termico]", "termico no es un campo conocido$"),
+        ("= 97.4", "= 97.4\n[fuerzas]\nj2 = 1", "j2 debe ser true o false"),
+        ("= 97.4", '= 97.4\n[integrador]\ntipo = "euler"', "uno de: dop853, rk4"),
+        ("= 97.4", "= 97.4\n[integrador]\ntipo = 4", "texto entre comillas"),
+        ("= 97.4", '= 97.4\n[integrador]\ntipo = "rk4"', "Falta integrador.paso_s"),
+        ("= 97.4", "= 97.4\n[integrador]\npaso_s = 1", "paso_s no es un campo"),
+        ("= 97.4", "= 97.4\n[integrador]\nrtol = 1e-20", "rtol = 1e-20 debe ser"),
+    ],
+)
+def test_invalid_files_are_explained(
+    tmp_path: Path, old: str, new: str, error: str
+) -> None:
+    assert old in MINIMAL
+    with pytest.raises(ScenarioError, match=error):
+        load_scenario(write(tmp_path, MINIMAL.replace(old, new)))
+
+
+def test_errors_name_the_file(tmp_path: Path) -> None:
+    with pytest.raises(ScenarioError, match=re.escape("prueba.toml: Falta version")):
+        load_scenario(write(tmp_path, ""))

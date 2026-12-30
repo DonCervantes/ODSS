@@ -1,0 +1,32 @@
+# Escenario de ejemplo: órbita heliosíncrona a 500 km durante un día.
+# Los campos marcados como opcionales muestran su valor por defecto.
+
+version = 1  # Versión del formato de este archivo.
+
+[simulacion]
+inicio = 2025-03-01T00:00:00Z  # Con zona horaria; Z significa UTC.
+duracion_s = 86400
+intervalo_s = 60               # Intervalo de control. Debe dividir a la duración.
+salida_s = 600                 # Tiempo entre resultados. Múltiplo del intervalo.
+semilla = 0                    # Opcional.
+# Opcional: archivo EOP C04 del IERS, relativo a este archivo. Hace falta para
+# fechas fuera de 2024 y 2025.
+# archivo_eop = "eopc04.txt"
+
+[orbita]
+altitud_km = 500               # Semieje mayor menos el radio ecuatorial.
+inclinacion_deg = 97.4         # Respecto al eje Z de GCRF.
+raan_deg = 120.0               # Opcional; por defecto 0. Nodo ascendente.
+excentricidad = 0.0            # Opcional.
+argumento_perigeo_deg = 0.0    # Opcional.
+anomalia_verdadera_deg = 0.0   # Opcional.
+
+[fuerzas]                      # Sección opcional.
+j2 = true
+
+[integrador]                   # Sección opcional.
+tipo = "dop853"                # "dop853" o "rk4".
+rtol = 1e-10                   # Solo dop853.
+atol_posicion_m = 1e-8         # Solo dop853.
+atol_velocidad_m_s = 1e-12     # Solo dop853.
+# paso_s = 10                  # Solo rk4, donde es obligatorio.
