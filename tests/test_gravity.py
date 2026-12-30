@@ -2,7 +2,7 @@
 
 import json
 import math
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +11,7 @@ import pytest
 
 from odss.core.bus import Bus
 from odss.core.constants import J2, MU_EARTH, R_EARTH
-from odss.core.integrators import DOP853, Array
+from odss.core.integrators import DOP853, RK4, Array
 from odss.core.messages import OrbitState
 from odss.core.scheduler import Simulation
 from odss.core.time import tt_from_utc
@@ -121,6 +121,20 @@ def test_node_precession_and_energy_with_j2(degrees: float) -> None:
     energy = [s[3:] @ s[3:] / 2 + potential(s[:3], Z) for s in y]
     initial = y0[3:] @ y0[3:] / 2 + potential(y0[:3], Z)
     np.testing.assert_allclose(energy, initial, rtol=1e-9)
+
+
+def test_dates_without_eop_fail_before_running() -> None:
+    late = tt_from_utc(datetime(2025, 12, 30, 12, tzinfo=UTC))
+    y0 = circular(500e3, 0.9)
+    integrator = DOP853(1e-10, ATOL)
+    with pytest.raises(ValueError, match="fuera de los datos EOP"):
+        Simulation(OrbitDynamics(), y0, integrator, [], late, 86400.0, 60.0)
+    Simulation(OrbitDynamics(j2=False), y0, integrator, [], late, 86400.0, 60.0)
+
+
+def test_wrong_state_size_fails_before_running() -> None:
+    with pytest.raises(ValueError, match="forma"):
+        Simulation(OrbitDynamics(), [7e6, 0, 0], RK4(60.0), [], T0, 60.0, 60.0)
 
 
 @pytest.mark.parametrize("case", OREKIT["cases"], ids=lambda case: case["name"])

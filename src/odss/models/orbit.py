@@ -39,6 +39,12 @@ class OrbitDynamics:
         """Publica el estado orbital."""
         return {OrbitState}
 
+    def validate(self, t0: float, end: float) -> None:
+        """Comprobar que hay datos de orientación terrestre para las fechas."""
+        if self.j2:
+            self.eop.at(t0)
+            self.eop.at(end)
+
     def derivative(self, bus: Bus) -> Derivative:
         """Devolver la derivada del estado para el siguiente intervalo."""
         pole = None
