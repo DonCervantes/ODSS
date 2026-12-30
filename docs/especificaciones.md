@@ -59,6 +59,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-1.5: criterio corregido, porque la tolerancia no limita el error acumulado.
 - T-1.6: los canales del bus se identifican por el tipo del mensaje, no por texto, y se elimina el campo `frame`.
 - T-1.7: `reset` sustituye a `configure`, y se documentan las reglas del planificador.
+- T-2.2: tolerancia de la precesión y comparación con Orekit.
 - T-1.10: serie de EOP incluida y tolerancia frente a Orekit.
 
 **Versión 0.2**
@@ -212,6 +213,7 @@ src/odss/
 │   └── scheduler.py   # Bucle de simulación y eventos
 ├── models/
 │   ├── gravity.py     # Gravedad central, J2 (y J3, J4 opcionales)
+│   ├── orbit.py       # Dinámica orbital para el planificador
 │   ├── drag.py        # Arrastre atmosférico
 │   ├── srp.py         # Presión de radiación solar y sombra
 │   ├── third_body.py  # Sol y Luna
@@ -853,7 +855,7 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 **T-2.2 Perturbación J2**
 
 - Descripción: sección 6.3.
-- Criterios de aceptación: precesión del nodo ascendente dentro de la fórmula analítica de primer orden.
+- Criterios de aceptación: precesión del nodo ascendente a menos de 0.5 % de la fórmula analítica de primer orden; diferencia menor a 1 cm en 24 horas frente a Orekit con las mismas fuerzas, en las tres órbitas de referencia.
 - Dependencias: T-2.1, T-1.3.
 
 **T-2.3 Conversión de elementos orbitales**
