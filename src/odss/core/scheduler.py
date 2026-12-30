@@ -18,7 +18,7 @@ from typing import Protocol
 import numpy as np
 from numpy.typing import ArrayLike
 
-from odss.core.bus import Bus
+from odss.core.bus import Bus, RestrictedBus
 from odss.core.integrators import Array, Derivative, Integrator
 from odss.core.messages import Message
 
@@ -49,7 +49,11 @@ class Subsystem(Protocol):
         ...
 
     def step(self, t: float, bus: Bus) -> None:
-        """Ejecutar un intervalo y publicar las salidas con tiempo ``t``."""
+        """Ejecutar un intervalo y publicar todas las salidas con tiempo ``t``.
+
+        Un subsistema más lento que el intervalo debe volver a publicar su último
+        valor: así, uno que deja de responder no pasa inadvertido.
+        """
         ...
 
 
@@ -62,6 +66,10 @@ class Dynamics(Protocol):
 
     def outputs(self) -> MessageTypes:
         """Tipos de mensaje en los que publica su estado."""
+        ...
+
+    def validate(self, t0: float, end: float) -> None:
+        """Lanzar `ValueError` si no se puede simular de ``t0`` a ``end``."""
         ...
 
     def derivative(self, bus: Bus) -> Derivative:
@@ -102,7 +110,8 @@ class Simulation:
     step
         Intervalo de control [s].
     output_every
-        Intervalos entre registros de salida.
+        Intervalos entre registros de salida. Debe dividir al total de
+        intervalos, para que el estado final siempre se registre.
     events
         Mensajes programados. Cada uno se publica en el primer intervalo que
         empieza en su tiempo o después.
@@ -132,6 +141,10 @@ class Simulation:
             raise ValueError("La duración debe ser múltiplo del intervalo")
         if self.output_every < 1:
             raise ValueError("output_every debe ser al menos 1")
+        if self._count % self.output_every:
+            raise ValueError("La duración debe ser múltiplo del intervalo de salida")
+        if self.seed < 0:
+            raise ValueError("La semilla no puede ser negativa")
         end = self.t0 + self.duration
         for event in self.events:
             if not self.t0 <= event.t <= end:
@@ -140,6 +153,11 @@ class Simulation:
                     "simulación"
                 )
         execution_order(self.dynamics, self.subsystems, self.events)
+        self.dynamics.validate(self.t0, end)
+        y0 = np.array(self.y0, dtype=np.float64)
+        published = {type(message) for message in self.dynamics.messages(self.t0, y0)}
+        if published != self.dynamics.outputs():
+            raise ValueError("La dinámica no publica los mensajes que declara")
 
     @property
     def _count(self) -> int:
@@ -155,8 +173,15 @@ class Simulation:
         """
         bus = Bus()
         order = execution_order(self.dynamics, self.subsystems, self.events)
-        for subsystem in order:
-            subsystem.reset(bus, _generator(self.seed, subsystem.name))
+        views = [
+            RestrictedBus(bus, s.name, s.inputs() | s.outputs(), s.outputs())
+            for s in order
+        ]
+        dynamics_view = RestrictedBus(
+            bus, "dinámica", self.dynamics.inputs() | self.dynamics.outputs(), set()
+        )
+        for subsystem, view in zip(order, views, strict=True):
+            subsystem.reset(view, _generator(self.seed, subsystem.name))
         events = sorted(self.events, key=lambda event: event.t)
         next_event = 0
         t = self.t0
@@ -165,18 +190,19 @@ class Simulation:
             if k > 0:
                 end = self.t0 + k * self.step
                 y = self.integrator.integrate(
-                    self.dynamics.derivative(bus), t, y, [end]
+                    self.dynamics.derivative(dynamics_view), t, y, [end]
                 )[-1]
                 t = end
             for message in self.dynamics.messages(t, y):
                 bus.publish(message)
             while next_event < len(events) and (
-                events[next_event].t <= t or k == self._count
+                events[next_event].t <= t + 1e-6 * self.step or k == self._count
             ):
                 bus.publish(events[next_event])
                 next_event += 1
-            for subsystem in order:
-                subsystem.step(t, bus)
+            for subsystem, view in zip(order, views, strict=True):
+                subsystem.step(t, view)
+                _check_outputs(subsystem, t, bus)
             if k % self.output_every == 0:
                 record(t, bus)
 
@@ -236,6 +262,19 @@ def execution_order(
         order += [subsystems[i] for i in ready]
         sorter.done(*ready)
     return order
+
+
+def _check_outputs(subsystem: Subsystem, t: float, bus: Bus) -> None:
+    """Comprobar que el subsistema publicó todas sus salidas en este intervalo."""
+    for kind in subsystem.outputs():
+        try:
+            fresh = bus.latest(kind).t == t
+        except LookupError:
+            fresh = False
+        if not fresh:
+            raise RuntimeError(
+                f"{subsystem.name} no publicó {kind.__name__} en t = {t} s"
+            )
 
 
 def _generator(seed: int, name: str) -> np.random.Generator:

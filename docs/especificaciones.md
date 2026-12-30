@@ -415,6 +415,7 @@ sequenceDiagram
 - Órbita y actitud se integran juntas en un solo vector de estado.
 - El control es discreto: el comando magnético se mantiene constante entre pasos de control.
 - Los subsistemas se ejecutan en cada intervalo, en un orden calculado a partir de los mensajes que consumen y publican. Un ciclo, una entrada sin productor o un mensaje con dos productores dan un error antes de simular.
+- Un subsistema solo puede leer y publicar los mensajes que declara, y debe publicar todas sus salidas en cada intervalo. Si no lo hace, la simulación se detiene.
 - Los eventos son mensajes programados. Se publican en el primer intervalo que empieza en su tiempo o después.
 - Cada subsistema recibe un generador aleatorio propio, derivado de la semilla y de su nombre.
 - Los subsistemas no modifican el estado orbital directamente. Solo proponen comandos, como el momento magnético.

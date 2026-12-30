@@ -76,3 +76,40 @@ class Bus:
             raise LookupError(f"Aún no se ha publicado ningún {kind.__name__}")
         assert isinstance(message, kind)
         return message
+
+
+class RestrictedBus(Bus):
+    """Vista del bus que solo permite los mensajes que un componente declaró.
+
+    El orden de ejecución se calcula con esas declaraciones. Un mensaje sin
+    declarar haría que el resultado dependiera del orden de la lista.
+    """
+
+    def __init__(
+        self, bus: Bus, name: str, reads: set[type[Message]], writes: set[type[Message]]
+    ) -> None:
+        self._bus = bus
+        self._name = name
+        self._reads = reads
+        self._writes = writes
+
+    def subscribe(self, kind: type[M], handler: Callable[[M], None]) -> None:
+        """Suscribirse a un mensaje declarado como entrada."""
+        self._check(kind, self._reads, "lee")
+        self._bus.subscribe(kind, handler)
+
+    def publish(self, message: Message) -> None:
+        """Publicar un mensaje declarado como salida."""
+        self._check(type(message), self._writes, "publica")
+        self._bus.publish(message)
+
+    def latest(self, kind: type[M]) -> M:
+        """Obtener el último mensaje de un tipo declarado como entrada."""
+        self._check(kind, self._reads, "lee")
+        return self._bus.latest(kind)
+
+    def _check(
+        self, kind: type[Message], allowed: set[type[Message]], verb: str
+    ) -> None:
+        if kind not in allowed:
+            raise ValueError(f"{self._name} {verb} {kind.__name__} sin declararlo")

@@ -45,6 +45,10 @@ class Integral:
     def outputs(self) -> MessageTypes:
         return {Position}
 
+    def validate(self, t0: float, end: float) -> None:
+        if end > 100 + T0:
+            raise ValueError("sin datos")
+
     def derivative(self, bus: Bus) -> Derivative:
         u = bus.latest(Command).u
         return lambda t, y: np.array([u])
@@ -217,6 +221,8 @@ def test_invalid_connections_fail_before_running(
         (0.0, 1.0, -1.0, 1, 0.0, "positivos"),
         (0.0, 1.0, 0.3, 1, 0.0, "múltiplo"),
         (0.0, 1.0, 1.0, 0, 0.0, "output_every"),
+        (0.0, 5.0, 1.0, 2, 0.0, "intervalo de salida"),
+        (T0, 200.0, 1.0, 1, T0, "sin datos"),
         (0.0, 1.0, 1.0, 1, 2.0, "fuera de la simulación"),
     ],
 )
@@ -237,6 +243,90 @@ def test_invalid_times_fail_before_running(
         )
 
 
+@pytest.mark.parametrize(
+    ("y0", "seed", "error"),
+    [([math.nan], 0, "no es finito"), ([1.0], -1, "semilla")],
+)
+def test_invalid_state_and_seed_fail_before_running(
+    y0: list[float], seed: int, error: str
+) -> None:
+    with pytest.raises(ValueError, match=error):
+        Simulation(Integral(), y0, RK4(1.0), [Controller()], 0.0, 1.0, 1.0, seed=seed)
+
+
+def test_dynamics_must_publish_what_it_declares() -> None:
+    class Silent(Integral):
+        def messages(self, t: float, y: Array) -> Iterable[Message]:
+            return []
+
+    with pytest.raises(ValueError, match="dinámica no publica"):
+        Simulation(Silent(), [1.0], RK4(1.0), [Controller()], 0.0, 1.0, 1.0)
+
+
+@pytest.mark.parametrize("last", [-1.0, 1.0])
+def test_a_subsystem_that_stops_publishing_is_detected(last: float) -> None:
+    class Stops(Controller):
+        def step(self, t: float, bus: Bus) -> None:
+            if t <= last:
+                super().step(t, bus)
+
+    broken = Simulation(Integral(), [1.0], RK4(1.0), [Stops()], 0.0, 5.0, 1.0)
+    with pytest.raises(RuntimeError, match=f"no publicó Command en t = {last + 1}"):
+        simulate(broken)
+
+
+def test_undeclared_messages_are_detected() -> None:
+    class Reads(Fake):
+        def step(self, t: float, bus: Bus) -> None:
+            bus.latest(Command)
+
+    class Writes(Fake):
+        def step(self, t: float, bus: Bus) -> None:
+            bus.publish(Mode(t, 1.0))
+
+    class Subscribes(Fake):
+        def reset(self, bus: Bus, rng: np.random.Generator) -> None:
+            bus.subscribe(Command, lambda m: None)
+
+    with pytest.raises(ValueError, match="x lee Command sin declararlo"):
+        simulate(simulation(Reads("x")))
+    with pytest.raises(ValueError, match="x publica Mode sin declararlo"):
+        simulate(simulation(Writes("x")))
+    with pytest.raises(ValueError, match="x lee Command sin declararlo"):
+        simulate(simulation(Subscribes("x")))
+
+
+def test_subscriptions_work_inside_a_simulation() -> None:
+    received: list[float] = []
+
+    class Listener(Fake):
+        def reset(self, bus: Bus, rng: np.random.Generator) -> None:
+            bus.subscribe(Command, lambda m: received.append(m.t))
+
+    simulate(simulation(Listener("x", {Command})))
+    assert received == [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
+
+
+def test_event_time_tolerates_rounding() -> None:
+    """Un evento un redondeo después del intervalo no se retrasa al siguiente."""
+    seen: list[bool] = []
+
+    class Reader(Fake):
+        def reset(self, bus: Bus, rng: np.random.Generator) -> None:
+            self.mode = False
+            bus.subscribe(Mode, lambda m: setattr(self, "mode", True))
+
+        def step(self, t: float, bus: Bus) -> None:
+            seen.append(self.mode)
+
+    event = Mode(math.nextafter(T0 + 1.0, math.inf), 1.0)
+    subsystems = [Reader("x", {Mode}), Controller()]
+    Simulation(
+        Integral(), [1.0], RK4(1.0), subsystems, T0, 2.0, 1.0, events=[event]
+    ).run(lambda t, bus: None)
+    assert seen == [False, True, True]
+
+
 class OrbitAndSpin:
     """Órbita kepleriana y giro constante en Z, en un solo estado."""
 
@@ -245,6 +335,9 @@ class OrbitAndSpin:
 
     def outputs(self) -> MessageTypes:
         return {OrbitState, AttitudeState}
+
+    def validate(self, t0: float, end: float) -> None:
+        pass
 
     def derivative(self, bus: Bus) -> Derivative:
         def f(t: float, y: Array) -> Array:
