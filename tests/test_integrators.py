@@ -149,6 +149,33 @@ class TestCommonBehavior:
             integrator.integrate(f, 0.0, [0.0], [1.0])
 
 
+def test_dop853_rejects_a_first_step_that_is_too_large() -> None:
+    integrator = DOP853(1e-10, ORBIT_ATOL, first_step=DAY)
+    assert orbit_error(integrator, R_EARTH + 500e3, 0.0) < 0.02
+
+
+def test_dop853_first_step_saves_evaluations_on_short_intervals() -> None:
+    counts = []
+    for first_step in (None, 1.0):
+        count = 0
+
+        def f(t: float, y: Array) -> Array:
+            nonlocal count
+            count += 1
+            return two_body(t, y)
+
+        integrator = DOP853(1e-10, ORBIT_ATOL, first_step)
+        integrator.integrate(f, T0, kepler(R_EARTH + 500e3, 0, 0), [T0 + 1.0])
+        counts.append(count)
+    assert counts[1] <= 16 < counts[0]
+
+
+@pytest.mark.parametrize("first_step", [0.0, -1.0, math.nan, math.inf])
+def test_invalid_first_step(first_step: float) -> None:
+    with pytest.raises(ValueError, match="first_step"):
+        DOP853(1e-10, 1e-12, first_step)
+
+
 def test_dop853_reports_failure_at_a_singularity() -> None:
     """La solución de dy/dt = y² con y(0) = 1 diverge en t = 1."""
     with pytest.raises(IntegrationError):
