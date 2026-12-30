@@ -12,6 +12,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{ name = "Daniel Adrián Elías Cruz Cervantes" }]
 dependencies = [
+    "h5py>=3.10",
     "numpy>=2.0",
     "pyerfa>=2.0.1.5",
     "scipy>=1.13",
@@ -59,5 +60,5 @@ strict = true
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["erfa.*", "scipy.*"]
+module = ["erfa.*", "h5py.*", "scipy.*"]
 ignore_missing_imports = true

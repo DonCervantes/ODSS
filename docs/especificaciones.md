@@ -49,6 +49,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 | D-16 | Nombre y repositorio: ODSS, público en GitHub | Cerrada | Decisión del autor. |
 | D-17 | Fechas de inicio y del PDR | Pendiente | Aún no definidas. |
 | D-18 | Escenarios en TOML, con kilómetros y grados | Cerrada | Python 3.11 lo lee sin dependencias. Cada campo lleva su unidad en el nombre. |
+| D-19 | Resultados en HDF5 | Cerrada | Un solo archivo guarda series, configuración y versiones, y se abre desde otras herramientas. |
 
 ### 0.3 Cambios
 
@@ -63,6 +64,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.2: tolerancia de la precesión y comparación con Orekit.
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
+- T-1.9: resultados en HDF5 (D-19).
 - T-1.10: serie de EOP incluida y tolerancia frente a Orekit.
 
 **Versión 0.2**
@@ -233,7 +235,7 @@ src/odss/
 │   ├── basilisk_adapter.py
 │   └── orekit_adapter.py
 ├── io/
-│   ├── results.py     # HDF5 o Parquet
+│   ├── results.py     # Resultados en HDF5
 │   └── reports.py     # Gráficas y reportes
 ├── validation/
 │   ├── cases/         # Casos de referencia
@@ -370,7 +372,7 @@ flowchart TB
     end
 
     subgraph OUT[Salida y validación]
-        S[Resultados HDF5/Parquet]
+        S[Resultados HDF5]
         T[Gráficas y reportes]
         U[Comparadores]
         V[Casos de referencia]
@@ -847,8 +849,8 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 
 **T-1.9 Salida de resultados**
 
-- Descripción: escritura por lotes en HDF5 o Parquet, con metadatos de configuración.
-- Criterios de aceptación: el archivo incluye la configuración usada y la versión del paquete (REQ-SYS-007).
+- Descripción: escritura por lotes en HDF5, con el escenario original, las versiones, la unidad de cada serie y la huella de los EOP. No se guarda la fecha de ejecución, para poder comparar archivos byte a byte.
+- Criterios de aceptación: el archivo incluye la configuración usada y la versión del paquete (REQ-SYS-007); ejecutar el escenario guardado reproduce el mismo archivo (REQ-SYS-006); una simulación interrumpida no deja un archivo que parezca completo.
 - Dependencias: T-1.7.
 
 **T-1.10 Orientación terrestre (EOP)**

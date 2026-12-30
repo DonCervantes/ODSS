@@ -29,11 +29,16 @@ Una simulación se describe en un archivo TOML. El [ejemplo](escenarios/heliosin
 from pathlib import Path
 
 from odss.config import load_scenario
-from odss.core.messages import OrbitState
+from odss.io.results import load_results, run_to_file
 
-simulation = load_scenario(Path("escenarios/heliosincrona_500km.toml")).simulation()
-simulation.run(lambda t, bus: print(t, bus.latest(OrbitState).r_eci))
+scenario = load_scenario(Path("escenarios/heliosincrona_500km.toml"))
+run_to_file(scenario, Path("heliosincrona.h5"))
+
+results = load_results(Path("heliosincrona.h5"))
+print(results.t[-1], results.series["OrbitState/r_eci"][-1])
 ```
+
+El archivo HDF5 guarda también el escenario y las versiones usadas, para poder repetir la simulación.
 
 ## Documentación
 

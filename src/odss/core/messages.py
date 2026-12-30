@@ -1,7 +1,8 @@
 """Mensajes que los componentes intercambian por el bus.
 
 Cada subsistema define aquí su mensaje cuando se implementa. Todas las
-magnitudes están en unidades SI.
+magnitudes están en unidades SI. Los metadatos de cada campo indican la forma de su
+arreglo y su unidad, que también se guarda con los resultados.
 """
 
 from dataclasses import dataclass, field, fields
@@ -56,8 +57,8 @@ class OrbitState(Message):
         Velocidad [m/s].
     """
 
-    r_eci: Array = field(metadata={"shape": (3,)})
-    v_eci: Array = field(metadata={"shape": (3,)})
+    r_eci: Array = field(metadata={"shape": (3,), "unit": "m"})
+    v_eci: Array = field(metadata={"shape": (3,), "unit": "m/s"})
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -72,5 +73,5 @@ class AttitudeState(Message):
         Velocidad angular del cuerpo respecto a ECI, en ejes del cuerpo [rad/s].
     """
 
-    q: Array = field(metadata={"shape": (4,)})
-    omega: Array = field(metadata={"shape": (3,)})
+    q: Array = field(metadata={"shape": (4,), "unit": "-"})
+    omega: Array = field(metadata={"shape": (3,), "unit": "rad/s"})
