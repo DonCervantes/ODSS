@@ -75,3 +75,50 @@ class AttitudeState(Message):
 
     q: Array = field(metadata={"shape": (4,), "unit": "-"})
     omega: Array = field(metadata={"shape": (3,), "unit": "rad/s"})
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class EarthFixedState(Message):
+    """Estado orbital en ECEF (ITRF).
+
+    Attributes
+    ----------
+    r_ecef
+        Posición [m].
+    v_ecef
+        Velocidad relativa a la Tierra en rotación [m/s].
+    """
+
+    r_ecef: Array = field(metadata={"shape": (3,), "unit": "m"})
+    v_ecef: Array = field(metadata={"shape": (3,), "unit": "m/s"})
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class OsculatingElements(Message):
+    """Elementos orbitales osculadores, referidos a GCRF.
+
+    En una órbita casi circular, ``argp`` y ``nu`` cambian mucho de un instante a
+    otro, porque el perigeo está mal definido. Su suma sí varía de forma suave.
+
+    Attributes
+    ----------
+    a
+        Semieje mayor [m].
+    e
+        Excentricidad [-].
+    i
+        Inclinación [rad].
+    raan
+        Ascensión recta del nodo ascendente [rad].
+    argp
+        Argumento del perigeo [rad].
+    nu
+        Anomalía verdadera [rad].
+    """
+
+    a: float = field(metadata={"unit": "m"})
+    e: float = field(metadata={"unit": "-"})
+    i: float = field(metadata={"unit": "rad"})
+    raan: float = field(metadata={"unit": "rad"})
+    argp: float = field(metadata={"unit": "rad"})
+    nu: float = field(metadata={"unit": "rad"})

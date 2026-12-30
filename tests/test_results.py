@@ -11,7 +11,9 @@ import pytest
 import odss
 from odss.config import load_scenario
 from odss.core.bus import Bus
+from odss.core.elements import OrbitalElements, elements_to_state
 from odss.core.eop import bundled_eop
+from odss.core.frames import itrf_to_gcrf_state
 from odss.core.messages import Array, Message, OrbitState
 from odss.io import results
 from odss.io.results import ResultWriter, load_results, run_to_file
@@ -61,7 +63,42 @@ def test_file_contains_the_same_values_as_the_simulation(
     np.testing.assert_array_equal(loaded.t, times)
     np.testing.assert_array_equal(loaded.series["OrbitState/r_eci"], positions)
     assert loaded.series["OrbitState/v_eci"].shape == (31, 3)
-    assert loaded.units == {"OrbitState/r_eci": "m", "OrbitState/v_eci": "m/s"}
+    assert loaded.units == {
+        "OrbitState/r_eci": "m",
+        "OrbitState/v_eci": "m/s",
+        "EarthFixedState/r_ecef": "m",
+        "EarthFixedState/v_ecef": "m/s",
+        "OsculatingElements/a": "m",
+        "OsculatingElements/e": "-",
+        "OsculatingElements/i": "rad",
+        "OsculatingElements/raan": "rad",
+        "OsculatingElements/argp": "rad",
+        "OsculatingElements/nu": "rad",
+    }
+
+
+def test_every_orbit_output_describes_the_same_state(
+    scenario_path: Path, tmp_path: Path
+) -> None:
+    """REQ-ORB-005: ECI, ECEF y elementos del mismo instante son equivalentes."""
+    run_to_file(load_scenario(scenario_path), tmp_path / "salida.h5")
+    loaded = load_results(tmp_path / "salida.h5")
+    data = loaded.series
+    names = ("a", "e", "i", "raan", "argp", "nu")
+    for k, t in enumerate(loaded.t):
+        r, v = data["OrbitState/r_eci"][k], data["OrbitState/v_eci"][k]
+        r_back, v_back = itrf_to_gcrf_state(
+            t,
+            bundled_eop().at(t),
+            data["EarthFixedState/r_ecef"][k],
+            data["EarthFixedState/v_ecef"][k],
+        )
+        np.testing.assert_allclose(r_back, r, atol=1e-6)
+        np.testing.assert_allclose(v_back, v, atol=1e-9)
+        elements = [data[f"OsculatingElements/{name}"][k] for name in names]
+        r_back, v_back = elements_to_state(OrbitalElements(*elements))
+        np.testing.assert_allclose(r_back, r, atol=1e-2)
+        np.testing.assert_allclose(v_back, v, atol=1e-5)
 
 
 def test_file_describes_how_it_was_made(scenario_path: Path, tmp_path: Path) -> None:

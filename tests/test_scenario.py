@@ -111,6 +111,13 @@ def test_custom_eop_file_is_relative_to_the_scenario(tmp_path: Path) -> None:
         load_scenario(write(tmp_path, text.replace("2025-03-01", "2025-06-01")))
 
 
+def test_earth_orientation_is_required_even_without_j2(tmp_path: Path) -> None:
+    """La salida en ECEF la necesita: debe fallar antes de simular."""
+    text = MINIMAL.replace("2025-03-01", "2027-03-01") + "[fuerzas]\nj2 = false"
+    with pytest.raises(ScenarioError, match="fuera de los datos EOP"):
+        load_scenario(write(tmp_path, text))
+
+
 def test_files_with_a_byte_order_mark_are_accepted(tmp_path: Path) -> None:
     path = tmp_path / "bloc.toml"
     path.write_text(MINIMAL, encoding="utf-8-sig")
