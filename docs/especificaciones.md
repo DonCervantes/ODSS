@@ -56,6 +56,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - Sección 4.4: $P_\odot$ se deriva de la misma irradiancia que usa el subsistema de energía (1361 W/m²); antes correspondía a unos 1367 W/m².
 - Sección 4.4: momento dipolar corregido con los coeficientes de IGRF-13 (antes $7.94 \times 10^{22}$), y $J_2$ con más cifras.
 - T-1.3: módulo `quaternion.py` separado de `frames.py`.
+- T-1.5: criterio corregido, porque la tolerancia no limita el error acumulado.
 - T-1.10: serie de EOP incluida y tolerancia frente a Orekit.
 
 **Versión 0.2**
@@ -265,7 +266,7 @@ Los mensajes son dataclasses inmutables. Ejemplos:
 | Cuaterniones | Escalar al final, $q = [q_1, q_2, q_3, q_4]^T$, con $q_4$ escalar. Convención de Markley. |
 | Matriz de cosenos directores | $[BN]$, de ECI a cuerpo. El cuaternión representa esta misma rotación. |
 | ECI | GCRF. Las transformaciones a ITRF siguen los modelos IAU 2006/2000A mediante pyerfa. |
-| Tolerancia relativa del integrador | Configurable; por defecto $10^{-10}$ en DOP853. |
+| Tolerancia relativa del integrador | Configurable; por defecto $10^{-10}$ en DOP853. Limita el error de cada paso, no el acumulado. Para órbitas excéntricas se recomienda $10^{-12}$. |
 | Tolerancia absoluta | Configurable; por defecto $10^{-8}$ m para posición y $10^{-12}$ m/s para velocidad. |
 | Paso de salida | Configurable; por defecto 10 s. |
 
@@ -799,7 +800,7 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 **T-1.5 Integrador DOP853**
 
 - Descripción: integrador de paso adaptativo con control de error.
-- Criterios de aceptación: error menor a la tolerancia configurada en el oscilador armónico y en una órbita circular.
+- Criterios de aceptación: en el oscilador armónico, error menor a 10 veces la tolerancia tras un periodo; en una órbita circular de 500 km, error de posición menor a 2 cm en 24 horas con la tolerancia por defecto.
 - Dependencias: T-1.4.
 
 **T-1.6 Bus de mensajes**
