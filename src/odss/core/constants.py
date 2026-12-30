@@ -1,0 +1,43 @@
+"""Constantes físicas y geodésicas en unidades SI.
+
+Cada constante indica su fuente. Las especificaciones, sección 4.4, contienen
+la misma tabla.
+"""
+
+from typing import Final
+
+MU_EARTH: Final = 3.986004418e14
+"""Parámetro gravitacional terrestre [m³/s²]. WGS84."""
+
+R_EARTH: Final = 6_378_137.0
+"""Radio ecuatorial terrestre [m]. WGS84."""
+
+J2: Final = 1.08262617385e-3
+"""Segundo armónico zonal [-]. EGM2008 sin marea: ``-sqrt(5) * C20``."""
+
+OMEGA_EARTH: Final = 7.2921150e-5
+"""Velocidad angular nominal de la Tierra [rad/s]. IERS 2010."""
+
+AU: Final = 149_597_870_700.0
+"""Unidad astronómica [m]. Resolución IAU 2012 B2."""
+
+C_LIGHT: Final = 299_792_458.0
+"""Velocidad de la luz en el vacío [m/s]. SI, exacta."""
+
+K_BOLTZMANN: Final = 1.380649e-23
+"""Constante de Boltzmann [J/K]. SI, exacta."""
+
+SIGMA_SB: Final = 5.670374419e-8
+"""Constante de Stefan-Boltzmann [W/(m²·K⁴)]. CODATA 2018."""
+
+MU_0: Final = 1.25663706127e-6
+"""Permeabilidad magnética del vacío [N/A²]. CODATA 2022."""
+
+SOLAR_IRRADIANCE: Final = 1361.0
+"""Irradiancia solar total a 1 UA [W/m²]. Resolución IAU 2015 B3."""
+
+P_SUN: Final = SOLAR_IRRADIANCE / C_LIGHT
+"""Presión de radiación solar a 1 UA [N/m²]."""
+
+M_EARTH_DIPOLE: Final = 7.708e22
+"""Momento dipolar magnético terrestre [A·m²]. IGRF-13, época 2020."""

@@ -8,7 +8,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 | Proyecto | Tesis de maestría, Facultad de Ingeniería, UNAM |
 | Autor | Daniel Adrián Elías Cruz Cervantes |
 | Asesor | Pendiente |
-| Versión | 0.2 (borrador para revisión) |
+| Versión | 0.2.1 (borrador para revisión) |
 | Repositorio | `ODSS` (público en GitHub) |
 | Fecha | 30 de diciembre de 2026 |
 | Estado | PDR en preparación; TDR pendiente |
@@ -49,7 +49,15 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 | D-16 | Nombre y repositorio: ODSS, público en GitHub | Cerrada | Decisión del autor. |
 | D-17 | Fechas de inicio y del PDR | Pendiente | Aún no definidas. |
 
-### 0.3 Cambios de la versión 0.2
+### 0.3 Cambios
+
+**Versión 0.2.1**
+
+- Sección 4.4: $P_\odot$ se deriva de la misma irradiancia que usa el subsistema de energía (1361 W/m²); antes correspondía a unos 1367 W/m².
+- Sección 4.4: momento dipolar corregido con los coeficientes de IGRF-13 (antes $7.94 \times 10^{22}$), y $J_2$ con más cifras.
+- T-1.10: serie de EOP incluida y tolerancia frente a Orekit.
+
+**Versión 0.2**
 
 - REQ-SYS-001: masa máxima de 6 kg, según la revisión 14.1 del CDS.
 - Sección 6.3: signo de la SRP, factor de distancia al Sol y definición del vector solar en la sombra.
@@ -265,14 +273,16 @@ Los mensajes son dataclasses inmutables. Ejemplos:
 |---|---|---|
 | $\mu_\oplus$ | $3.986004418 \times 10^{14}$ m³/s² | WGS84 |
 | $R_\oplus$ (ecuatorial) | $6\,378\,137$ m | WGS84 |
-| $J_2$ | $1.08263 \times 10^{-3}$ | EGM2008 |
+| $J_2$ | $1.08262617385 \times 10^{-3}$ | EGM2008, sin marea |
 | $\omega_\oplus$ | $7.2921150 \times 10^{-5}$ rad/s | IERS |
-| $P_\odot$ (1 UA) | $4.56 \times 10^{-6}$ N/m² | Valor estándar; verificar en Vallado |
+| $S$ (1 UA) | $1361$ W/m² | IAU 2015, resolución B3 |
+| UA | $149\,597\,870\,700$ m | IAU 2012, resolución B2 |
+| $P_\odot$ (1 UA) | $S/c \approx 4.54 \times 10^{-6}$ N/m² | Derivado de $S$ |
 | $c$ | $2.99792458 \times 10^{8}$ m/s | SI |
 | $k_B$ | $1.380649 \times 10^{-23}$ J/K | SI |
-| $\sigma$ | $5.670374 \times 10^{-8}$ W/m²K⁴ | SI |
-| $\mu_0$ | $1.25663706 \times 10^{-6}$ N/A² | CODATA |
-| $m_{\oplus}$ (dipolo) | $\approx 7.94 \times 10^{22}$ A·m² | Aproximación IGRF |
+| $\sigma$ | $5.670374419 \times 10^{-8}$ W/m²K⁴ | SI |
+| $\mu_0$ | $1.25663706127 \times 10^{-6}$ N/A² | CODATA 2022 |
+| $m_{\oplus}$ (dipolo) | $7.708 \times 10^{22}$ A·m² | IGRF-13, época 2020 |
 
 ### 4.5 Comportamiento de los modelos
 
@@ -816,8 +826,8 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 
 **T-1.10 Orientación terrestre (EOP)**
 
-- Descripción: lectura de UT1-UTC y movimiento polar del IERS, con un archivo fijo en el repositorio para que las pruebas sean reproducibles.
-- Criterios de aceptación: matriz de GCRF a ITRF igual a la de Orekit con los mismos EOP, dentro de una tolerancia documentada; una fecha fuera del archivo produce un error claro.
+- Descripción: lectura de UT1-UTC y movimiento polar del IERS, con la serie EOP 20 C04 de 2024 y 2025 incluida en el paquete para que las simulaciones sean reproducibles. Se omiten las mareas subdiarias, de unos centímetros.
+- Criterios de aceptación: matriz de GCRF a ITRF igual a la de Orekit con los mismos EOP, con tolerancia de $3 \times 10^{-10}$ rad (unos 2 mm en órbita baja); una fecha fuera del archivo produce un error claro.
 - Dependencias: T-1.2.
 
 ### Épica E2. Dinámica orbital (Semestre 1 y 2)

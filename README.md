@@ -4,7 +4,7 @@ Simulador modular de código abierto para evaluar los subsistemas de nanosatéli
 
 Es parte de una tesis de maestría de la Facultad de Ingeniería, UNAM.
 
-> **Estado:** en desarrollo inicial. Por ahora solo existe la estructura del paquete; todavía no simula.
+> **Estado:** en desarrollo inicial. Ya están las constantes, el tiempo y la orientación terrestre; todavía no simula órbitas.
 
 ## Instalación
 
