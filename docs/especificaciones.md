@@ -60,6 +60,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-1.6: los canales del bus se identifican por el tipo del mensaje, no por texto, y se elimina el campo `frame`.
 - T-1.7: `reset` sustituye a `configure`, y se documentan las reglas del planificador.
 - T-2.2: tolerancia de la precesión y comparación con Orekit.
+- T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.10: serie de EOP incluida y tolerancia frente a Orekit.
 
 **Versión 0.2**
@@ -205,6 +206,7 @@ src/odss/
 │   ├── time.py        # Conversión UTC, TT, JD, GMST
 │   ├── frames.py      # ECI, ECEF, cuerpo (B), transformaciones
 │   ├── quaternion.py  # Cuaterniones y matrices de cosenos directores
+│   ├── elements.py    # Elementos orbitales clásicos
 │   ├── eop.py         # Orientación terrestre: UT1 y movimiento polar
 │   ├── constants.py   # Constantes físicas y geodésicas
 │   ├── integrators.py # RK4, DOP853
@@ -484,8 +486,16 @@ Semieje mayor, excentricidad, inclinación, ascensión recta del nodo ascendente
 $$
 a = -\frac{\mu}{2\varepsilon}, \qquad
 e = \|\mathbf{e}\|, \qquad
-i = \arccos\left(\frac{h_z}{h}\right)
+i = \operatorname{atan2}\left(\sqrt{h_x^2 + h_y^2},\ h_z\right)
 $$
+
+$$
+\Omega = \operatorname{atan2}(h_x, -h_y), \qquad
+\nu = \operatorname{atan2}\left(\frac{h\,(\mathbf{r}\cdot\mathbf{v})}{\mu r},\ \frac{h^2}{\mu r} - 1\right), \qquad
+\omega = u - \nu
+$$
+
+donde $u$ es el ángulo entre el nodo ascendente y la posición, medido en el plano orbital. Se usa atan2 porque el arcocoseno pierde precisión cerca de 0 y π. En una órbita circular $\omega = 0$ y $\nu = u$; en una ecuatorial $\Omega = 0$ y $\omega$ se mide desde el eje X.
 
 Periodo orbital:
 
