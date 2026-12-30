@@ -1,0 +1,1141 @@
+# ODSS: Simulador modular de código abierto para la evaluación de subsistemas de nanosatélites CubeSat
+
+**Documento de especificaciones técnicas**
+Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagrama del backend, fórmulas, plan de verificación y tickets de desarrollo.
+
+| Campo | Valor |
+|---|---|
+| Proyecto | Tesis de maestría, Facultad de Ingeniería, UNAM |
+| Autor | Daniel Adrián Elías Cruz Cervantes |
+| Asesor | Pendiente |
+| Versión | 0.2 (borrador para revisión) |
+| Repositorio | `ODSS` (público en GitHub) |
+| Fecha | 30 de diciembre de 2026 |
+| Estado | PDR en preparación; TDR pendiente |
+| Herramienta base | Basilisk (integración) y simulador propio en Python |
+| Herramientas de validación | SGP4, Orekit, GMAT, Basilisk |
+
+---
+
+## 0. Control del documento
+
+### 0.1 Convenciones
+
+- **Requisitos:** `REQ-<área>-<número>`. Áreas: SYS (sistema), ORB (órbita), ACT (actitud), EPS (energía), THM (térmico), COM (comunicaciones), VAL (validación), NFR (no funcionales).
+- **Tickets:** `T-<épica>.<número>`.
+- **Valores marcados como "propuesto"** son metas de diseño que se confirmarán con la validación. No son resultados medidos.
+- **Unidades:** SI en todo el sistema. Ángulos en radianes internamente, en grados solo en salidas y reportes.
+- **Marcos de referencia:** ECI (inercial geocéntrico) para la dinámica, ECEF (terrestre) para las estaciones, y cuerpo (B) para la actitud.
+
+### 0.2 Registro de decisiones
+
+| ID | Decisión | Estado | Justificación |
+|---|---|---|---|
+| D-01 | Maestría de cuatro semestres | Cerrada | Define el alcance. |
+| D-02 | Eje de la tesis: arquitectura de software y modelado físico por igual | Cerrada | Define el peso del trabajo. |
+| D-03 | Satélite de referencia: 3U genérico con parámetros de la especificación CubeSat | Cerrada | Evita depender de datos de un proyecto específico. |
+| D-04 | Órbitas configurables, con un caso de referencia por cada órbita | Cerrada | Demuestra generalidad del simulador. |
+| D-05 | Núcleo en Python en la primera versión; aceleración en C o C++ después | Cerrada | Accesibilidad y velocidad de desarrollo. |
+| D-06 | Simulador propio en Python, integrado con Basilisk para la actitud compleja | Cerrada | Aporte propio y referencia sólida. |
+| D-07 | Validación con SGP4, Orekit, GMAT y Basilisk | Cerrada | Cuatro referencias independientes. |
+| D-08 | Asesor de tesis | Pendiente | Requisito administrativo. |
+| D-09 | Licencia del código propio: Apache-2.0 | Cerrada | Permisiva, aprobada por la OSI y con cláusula de patentes. |
+| D-10 | Términos de uso de Basilisk: licencia ISC | Cerrada | Verificada en el archivo LICENSE del repositorio oficial el 30 de diciembre de 2026. Es permisiva y no limita la integración. |
+| D-11 | Versión de Python mínima: 3.11 | Cerrada | La 3.10 terminó su soporte en octubre de 2026. |
+| D-12 | Arrastre y SRP con área constante en v1 | Cerrada | Permite validar la órbita por separado de la actitud. La interfaz admite después un cálculo por caras. |
+| D-13 | Los modelos físicos son funciones puras que llama el integrador | Cerrada | DOP853 evalúa las fuerzas varias veces por paso. El bus solo recibe estados aceptados. |
+| D-14 | Órbita configurable por el usuario, con tres casos de referencia | Cerrada | 400 km a 51,6°, 500 km heliosíncrona y 600 km a baja inclinación. |
+| D-15 | Marcos y tiempo con pyerfa y datos de orientación terrestre (EOP) | Cerrada | Rotar solo con GMST no permite cumplir REQ-ORB-002. |
+| D-16 | Nombre y repositorio: ODSS, público en GitHub | Cerrada | Decisión del autor. |
+| D-17 | Fechas de inicio y del PDR | Pendiente | Aún no definidas. |
+
+### 0.3 Cambios de la versión 0.2
+
+- REQ-SYS-001: masa máxima de 6 kg, según la revisión 14.1 del CDS.
+- Sección 6.3: signo de la SRP, factor de distancia al Sol y definición del vector solar en la sombra.
+- Sección 6.4: orientación del dipolo y sentido del cuaternión.
+- Sección 6.5: balance de batería con potencia neta y prueba de conservación independiente.
+- Sección 6.6: coseno duplicado en la insolación.
+- Secciones 4.2 y 5: los modelos físicos ya no publican en el bus.
+- Secciones 3 y 7: criterios de sombra y de marcos ajustados a lo que los modelos pueden cumplir.
+- Tickets nuevos: T-1.10 (orientación terrestre). T-7.3 se adelanta en su parte de sombra al semestre 2.
+
+---
+
+## 1. Resumen ejecutivo
+
+El proyecto desarrolla un simulador modular, de código abierto, para evaluar los subsistemas de un nanosatélite CubeSat 3U: dinámica orbital, dinámica de actitud, energía, térmico y comunicaciones. El núcleo se implementa en Python. Para los casos de actitud complejos se integra con Basilisk. El simulador se valida contra SGP4, Orekit, GMAT y Basilisk, y el proceso de verificación y validación sigue la norma NASA-STD-7009.
+
+El aporte de la tesis no es el cálculo de órbitas, que ya existe en varias herramientas. El aporte es una arquitectura modular para CubeSat que integra cinco subsistemas, con interfaces explícitas, pruebas automatizadas, validación cuantitativa documentada y reproducibilidad.
+
+---
+
+## 2. Alcance
+
+### 2.1 Incluido
+
+- Propagación orbital numérica en órbita baja (LEO), con gravedad terrestre (J2 y armónicos zonales), arrastre atmosférico, presión de radiación solar y tercer cuerpo (Sol y Luna).
+- Dinámica de actitud de cuerpo rígido, con torquers magnéticos y modelo de campo magnético.
+- Subsistema de energía: generación solar, almacenamiento en batería y consumo.
+- Subsistema térmico: modelo de nodos concentrados (lumped capacitance) con radiación e insolación.
+- Subsistema de comunicaciones: balance de enlace hacia estaciones terrenas.
+- Casos de referencia para varias órbitas de baja altitud.
+- Integración con Basilisk para la dinámica de actitud compleja.
+
+### 2.2 Excluido
+
+- Interfaz gráfica completa (se contempla como trabajo futuro).
+- Integración hardware-in-the-loop.
+- Propulsión y transferencias interplanetarias.
+- Diseño detallado de hardware, PCB o estructura.
+- Optimización de trayectorias.
+
+---
+
+## 3. PDR: Revisión preliminar de diseño
+
+### 3.1 Requisitos del sistema
+
+| ID | Requisito | Criterio de verificación | Estado |
+|---|---|---|---|
+| REQ-SYS-001 | El simulador modela un satélite 3U con masa de hasta 6 kg y dimensiones de 10 × 10 × 34,05 cm (CubeSat Design Specification, rev. 14.1, tabla 1). | Inspección de la configuración y prueba con casos de masa límite. | Propuesto |
+| REQ-SYS-002 | El simulador se implementa principalmente en Python, versión mínima 3.11. | Revisión del repositorio. | Propuesto |
+| REQ-SYS-003 | El código es de acceso abierto con licencia aprobada por la OSI. | Revisión de la licencia en el repositorio. | Apache-2.0 (D-09) |
+| REQ-SYS-004 | Cada subsistema puede ejecutarse y probarse de forma independiente. | Pruebas unitarias por módulo. | Propuesto |
+| REQ-SYS-005 | Los subsistemas intercambian información a través de un bus de mensajes tipado. | Prueba de integración con dos subsistemas. | Propuesto |
+| REQ-SYS-006 | Una simulación es reproducible: misma configuración y semilla producen los mismos resultados. | Comparación de hashes de salida en dos ejecuciones. | Propuesto |
+| REQ-SYS-007 | La configuración de cada simulación se guarda en un archivo versionado (YAML o TOML). | Inspección del archivo de salida. | Propuesto |
+
+### 3.2 Requisitos de órbita
+
+| ID | Requisito | Criterio de verificación | Estado |
+|---|---|---|---|
+| REQ-ORB-001 | El propagador integra las ecuaciones de movimiento con perturbaciones J2, arrastre, SRP y tercer cuerpo. | Comparación con Orekit con el mismo modelo de fuerzas. | Propuesto |
+| REQ-ORB-002 | El error de posición frente a Orekit, con modelo de fuerzas equivalente, es menor a 1 m en 24 horas (meta). | Caso VAL-ORB-01. | Propuesto, por validar |
+| REQ-ORB-003 | Las altitudes de referencia cubren de 400 a 600 km, y el usuario puede configurar su propia órbita (D-14). | Casos de referencia documentados. | Propuesto |
+| REQ-ORB-004 | El modelo de sombra terrestre es cilíndrico (propuesto), y su efecto se compara con un modelo de sombra cónico como referencia. | Casos VAL-ORB-03 y VAL-ORB-04. | Propuesto |
+| REQ-ORB-005 | Las salidas incluyen posición y velocidad en ECI y ECEF, y elementos orbitales clásicos. | Inspección de salida. | Propuesto |
+
+### 3.3 Requisitos de actitud
+
+| ID | Requisito | Criterio de verificación | Estado |
+|---|---|---|---|
+| REQ-ACT-001 | La actitud se representa con cuaterniones y se integra la ecuación de Euler. | Caso analítico de rotación libre. | Propuesto |
+| REQ-ACT-002 | El control magnético (B-dot) reduce la velocidad angular inicial hasta un umbral definido. | Caso VAL-ACT-01. | Propuesto |
+| REQ-ACT-003 | La diferencia de actitud frente a Basilisk en casos equivalentes es menor a 0,1 grados en una órbita (meta). | Caso VAL-ACT-02. | Propuesto, por validar |
+| REQ-ACT-004 | El par magnético está limitado por el momento dipolar máximo del torquer. | Prueba unitaria de saturación. | Propuesto |
+
+### 3.4 Requisitos de energía, térmico y comunicaciones
+
+| ID | Requisito | Criterio de verificación | Estado |
+|---|---|---|---|
+| REQ-EPS-001 | La potencia generada depende del ángulo de incidencia solar y de la sombra. | Caso VAL-EPS-01 con cálculo manual. | Propuesto |
+| REQ-EPS-002 | El balance de energía en batería conserva la energía dentro de una tolerancia de 0,1 % por órbita. | Prueba de conservación. | Propuesto |
+| REQ-THM-001 | La temperatura de cada nodo se calcula con balance de calor por radiación e insolación. | Caso VAL-THM-01 con solución numérica de referencia. | Propuesto |
+| REQ-THM-002 | La temperatura de los nodos permanece dentro de límites definidos por el usuario, y el simulador reporta las violaciones. | Prueba con límites conocidos. | Propuesto |
+| REQ-COM-001 | El balance de enlace calcula la relación C/N0 y Eb/N0 para cada pase con una estación terrena. | Caso VAL-COM-01 con cálculo manual. | Propuesto |
+| REQ-COM-002 | El simulador calcula los intervalos de visibilidad con un ángulo mínimo de elevación configurable. | Caso VAL-COM-02. | Propuesto |
+
+### 3.5 Requisitos no funcionales
+
+| ID | Requisito | Criterio de verificación | Estado |
+|---|---|---|---|
+| NFR-001 | Una órbita completa de 400 km se simula en menos de 10 s en una computadora de referencia (meta). | Benchmark BM-01. | Propuesto, por medir |
+| NFR-002 | Cobertura de pruebas unitarias mayor o igual al 80 % en el núcleo. | Reporte de cobertura en CI. | Propuesto |
+| NFR-003 | La documentación de cada módulo público incluye su modelo, sus supuestos y sus referencias. | Revisión de documentación. | Propuesto |
+| NFR-004 | El código pasa un análisis estático de estilo y tipos en cada cambio. | CI. | Propuesto |
+
+### 3.6 Arquitectura de alto nivel
+
+El simulador se organiza en cinco capas:
+
+1. **Configuración:** lee y valida el archivo de escenario.
+2. **Núcleo:** tiempo, marcos de referencia, constantes, integración numérica, bus de mensajes y planificador.
+3. **Modelos físicos:** dinámica orbital, atmósfera, campo magnético, efemérides solares, sombra e interacción con el entorno.
+4. **Subsistemas:** actitud y control, energía, térmico y comunicaciones.
+5. **Salida y validación:** almacenamiento de resultados, gráficas, comparadores contra referencias y reportes.
+
+Además hay dos adaptadores externos: uno hacia Basilisk y otro hacia Orekit, para validación.
+
+### 3.7 Análisis de compromisos (trade study)
+
+| Tema | Opción A | Opción B | Opción C | Decisión |
+|---|---|---|---|---|
+| Lenguaje del núcleo | Python puro | Python con núcleo en C/C++ | Python con Numba | **A en v1**, B en versiones futuras (D-05). |
+| Integrador | RK4 de paso fijo | DOP853 de paso adaptativo | Verlet | **B** para simulación; **A** para pruebas, porque su comportamiento es predecible. |
+| Representación de actitud | Ángulos de Euler | Matriz de cosenos directores | Cuaterniones | **C**: evita singularidades y es estándar en la literatura. |
+| Campo magnético | Dipolo centrado | IGRF | Dipolo con correcciones | **A** en v1; **B** como mejora de validación. |
+| Atmósfera | Exponencial simple | NRLMSISE-00 | Jacchia-Roberts | **A** en v1, con parámetros de Vallado; **B** como referencia de validación si es viable. |
+| Validación de órbita | Solo SGP4 | Solo Orekit | SGP4, Orekit, GMAT | **C**, porque cada herramienta valida un aspecto distinto. |
+
+### 3.8 Riesgos
+
+| ID | Riesgo | Probabilidad | Impacto | Mitigación |
+|---|---|---|---|---|
+| R-01 | El alcance de cinco subsistemas excede el tiempo disponible. | Alta | Alto | Las interfaces de todos los subsistemas se definen desde el inicio. Si falta tiempo, térmico y comunicaciones se entregan en nivel básico. |
+| R-02 | Las referencias usan modelos distintos y no son comparables. | Alta | Medio | Se documenta el modelo de cada referencia y se compara con modelos equivalentes siempre que sea posible. |
+| R-03 | La licencia de Basilisk limita la integración. | Cerrado | Alto | Resuelto: licencia ISC, permisiva (D-10). |
+| R-04 | Falta de asesor en los primeros meses. | Media | Medio | Definir el asesor en el primer semestre. |
+| R-05 | Precisión insuficiente del arrastre atmosférico por falta de datos de actividad solar. | Media | Medio | Documentar el efecto y usar un intervalo de incertidumbre. |
+| R-06 | El rendimiento de Python no alcanza la meta NFR-001. | Media | Bajo | Usar vectorización con NumPy y reservar la aceleración en C/C++ para versiones futuras. |
+
+---
+
+## 4. TDR: Revisión técnica de diseño
+
+### 4.1 Estructura del paquete
+
+```
+src/odss/
+├── config/            # Lectura y validación de escenarios (YAML/TOML)
+├── core/
+│   ├── time.py        # Conversión UTC, TT, JD, GMST
+│   ├── frames.py      # ECI, ECEF, cuerpo (B), transformaciones
+│   ├── eop.py         # Orientación terrestre: UT1 y movimiento polar
+│   ├── constants.py   # Constantes físicas y geodésicas
+│   ├── integrators.py # RK4, DOP853
+│   ├── bus.py         # Bus de mensajes tipado
+│   └── scheduler.py   # Bucle de simulación y eventos
+├── models/
+│   ├── gravity.py     # Gravedad central, J2 (y J3, J4 opcionales)
+│   ├── drag.py        # Arrastre atmosférico
+│   ├── srp.py         # Presión de radiación solar y sombra
+│   ├── third_body.py  # Sol y Luna
+│   ├── magnetic.py    # Campo magnético (dipolo, luego IGRF)
+│   └── ephemeris.py   # Posición del Sol y la Luna
+├── subsystems/
+│   ├── attitude.py    # Dinámica de actitud y cuaterniones
+│   ├── adcs.py        # Control B-dot
+│   ├── eps.py         # Energía
+│   ├── thermal.py     # Nodos térmicos
+│   └── comms.py       # Balance de enlace y visibilidad
+├── adapters/
+│   ├── basilisk_adapter.py
+│   └── orekit_adapter.py
+├── io/
+│   ├── results.py     # HDF5 o Parquet
+│   └── reports.py     # Gráficas y reportes
+├── validation/
+│   ├── cases/         # Casos de referencia
+│   ├── metrics.py     # RMS, máximo, percentiles
+│   └── compare.py     # Comparadores contra referencias
+└── cli.py             # Interfaz de línea de comandos
+```
+
+### 4.2 Contratos de interfaz
+
+Cada modelo o subsistema implementa una interfaz mínima:
+
+```python
+class Subsystem(Protocol):
+    name: str
+    def configure(self, cfg: dict) -> None: ...
+    def inputs(self) -> set[str]: ...          # mensajes que consume
+    def outputs(self) -> set[str]: ...         # mensajes que publica
+    def step(self, t: float, bus: Bus) -> None: ...
+```
+
+Los mensajes son dataclasses inmutables. Ejemplos:
+
+| Mensaje | Campos principales | Publicado por |
+|---|---|---|
+| `OrbitState` | `t`, `r_eci[3]`, `v_eci[3]`, `frame="ECI"` | Dinámica orbital |
+| `AttitudeState` | `t`, `q[4]`, `omega[3]`, `frame="ECI2B"` | Actitud |
+| `MagneticField` | `t`, `B_body[3]`, `B_eci[3]` | Actitud, a partir del modelo de campo |
+| `PowerState` | `t`, `P_gen`, `P_load`, `SoC` | Energía |
+| `ThermalState` | `t`, `T_nodes[n]` | Térmico |
+| `LinkBudget` | `t`, `elevation`, `range`, `C_N0`, `Eb_N0` | Comunicaciones |
+
+### 4.3 Convenciones numéricas
+
+| Concepto | Convención |
+|---|---|
+| Tiempo interno | Segundos desde la época de referencia, en escala TT. |
+| Época de referencia | J2000.0 (JD 2451545.0 TT). |
+| Cuaterniones | Escalar al final, $q = [q_1, q_2, q_3, q_4]^T$, con $q_4$ escalar. Convención de Markley. |
+| Matriz de cosenos directores | $[BN]$, de ECI a cuerpo. El cuaternión representa esta misma rotación. |
+| ECI | GCRF. Las transformaciones a ITRF siguen los modelos IAU 2006/2000A mediante pyerfa. |
+| Tolerancia relativa del integrador | Configurable; por defecto $10^{-10}$ en DOP853. |
+| Tolerancia absoluta | Configurable; por defecto $10^{-8}$ m para posición y $10^{-12}$ m/s para velocidad. |
+| Paso de salida | Configurable; por defecto 10 s. |
+
+### 4.4 Parámetros de referencia
+
+| Parámetro | Valor | Fuente |
+|---|---|---|
+| $\mu_\oplus$ | $3.986004418 \times 10^{14}$ m³/s² | WGS84 |
+| $R_\oplus$ (ecuatorial) | $6\,378\,137$ m | WGS84 |
+| $J_2$ | $1.08263 \times 10^{-3}$ | EGM2008 |
+| $\omega_\oplus$ | $7.2921150 \times 10^{-5}$ rad/s | IERS |
+| $P_\odot$ (1 UA) | $4.56 \times 10^{-6}$ N/m² | Valor estándar; verificar en Vallado |
+| $c$ | $2.99792458 \times 10^{8}$ m/s | SI |
+| $k_B$ | $1.380649 \times 10^{-23}$ J/K | SI |
+| $\sigma$ | $5.670374 \times 10^{-8}$ W/m²K⁴ | SI |
+| $\mu_0$ | $1.25663706 \times 10^{-6}$ N/A² | CODATA |
+| $m_{\oplus}$ (dipolo) | $\approx 7.94 \times 10^{22}$ A·m² | Aproximación IGRF |
+
+### 4.5 Comportamiento de los modelos
+
+**Órbita.** El estado se integra en ECI. La gravedad central se calcula con $\mu_\oplus$ y se añaden las perturbaciones seleccionadas en configuración. Cada perturbación puede activarse o desactivarse para pruebas aisladas.
+
+**Área efectiva.** En v1, el arrastre y la SRP usan un área constante configurable (D-12).
+
+**Actitud.** El estado se integra como cuaterniones y velocidad angular. El par total es la suma del par magnético y de los pares externos configurados. Se normaliza el cuaternión en cada paso.
+
+**Energía.** La potencia generada es la suma de las superficies solares iluminadas. La batería se integra con límites de carga y descarga.
+
+**Térmico.** Cada nodo es una masa concentrada con capacidad térmica, conductancias a otros nodos e intercambio radiativo con el entorno.
+
+**Comunicaciones.** Cada pase se calcula con la elevación del satélite sobre el horizonte de la estación y con la distancia geométrica.
+
+### 4.6 Plan de verificación de módulos
+
+| Módulo | Prueba unitaria | Prueba de integración |
+|---|---|---|
+| Tiempo y marcos | Conversiones contra tablas de referencia. | Posición ECI a ECEF en un instante conocido. |
+| Integradores | Oscilador armónico con solución exacta. | Órbita circular con energía conservada. |
+| Gravedad | Órbita circular sin perturbaciones. | Órbita con J2, periodo de precesión conocido. |
+| Arrastre | Densidad conocida en altitudes de prueba. | Decaimiento de la órbita en un intervalo de referencia. |
+| SRP y sombra | Entrada y salida de sombra en un caso geométrico simple. | Duración de sombra contra cálculo manual. |
+| Actitud | Rotación libre con inercia diagonal. | Detumbling con B-dot contra Basilisk. |
+| Energía | Balance con potencia constante. | Ciclos de carga y descarga por órbita. |
+| Térmico | Nodo único con solución analítica. | Dos nodos con solución numérica de referencia. |
+| Comunicaciones | Pérdida en espacio libre contra fórmula. | Visibilidad contra Orekit o GMAT. |
+
+---
+
+## 5. Diagrama del backend
+
+### 5.1 Diagrama de componentes (Mermaid)
+
+```mermaid
+flowchart TB
+    subgraph CFG[Configuración]
+        A[Escenario YAML/TOML] --> B[Validador de configuración]
+    end
+
+    subgraph CORE[Núcleo]
+        C[Planificador de simulación]
+        D[Integradores<br/>RK4 / DOP853]
+        E[Tiempo y marcos]
+        F[Bus de mensajes]
+        C --> D
+        C --> E
+        C --> F
+    end
+
+    subgraph MOD[Modelos físicos]
+        G[Gravedad y J2]
+        H[Arrastre]
+        I[SRP y sombra]
+        J[Tercer cuerpo]
+        K[Campo magnético]
+        L[Efemérides Sol y Luna]
+    end
+
+    subgraph SUB[Subsistemas]
+        M[Actitud y ADCS B-dot]
+        N[Energía EPS]
+        O[Térmico]
+        P[Comunicaciones]
+    end
+
+    subgraph ADP[Adaptadores]
+        Q[Adaptador Basilisk]
+        R[Adaptador Orekit]
+    end
+
+    subgraph OUT[Salida y validación]
+        S[Resultados HDF5/Parquet]
+        T[Gráficas y reportes]
+        U[Comparadores]
+        V[Casos de referencia]
+    end
+
+    B --> C
+    G & H & I & J --> D
+    K --> D
+    L --> I & J
+    F --> M & N & O & P
+    M --> F
+    N --> F
+    O --> F
+    P --> F
+    F --> S
+    S --> T
+    S --> U
+    V --> U
+    Q <--> M
+    R <--> U
+```
+
+### 5.2 Flujo de un paso de simulación
+
+```mermaid
+sequenceDiagram
+    participant P as Planificador
+    participant M as Modelos físicos
+    participant I as Integrador
+    participant B as Bus
+    participant S as Subsistemas
+    participant O as Salida
+
+    P->>I: avanzar al siguiente paso t+Δt
+    I->>M: evaluar fuerzas y pares en t
+    M-->>I: aceleración, par
+    I-->>P: nuevo estado
+    P->>B: publicar OrbitState y AttitudeState
+    B->>S: entregar mensajes
+    S-->>B: publicar estados de subsistema
+    P->>O: registrar si t cumple el paso de salida
+```
+
+### 5.3 Reglas del backend
+
+- Los modelos físicos son funciones puras: no conocen a los subsistemas ni al bus. El integrador los llama en cada evaluación.
+- Solo el planificador publica los estados orbital y de actitud, y únicamente cuando el paso fue aceptado.
+- El control es discreto: el comando magnético se mantiene constante entre pasos de control.
+- Los subsistemas no modifican el estado orbital directamente. Solo proponen comandos, como el momento magnético.
+- La salida se escribe por lotes para evitar cuellos de botella.
+- Los errores de configuración se detectan antes de iniciar la simulación.
+
+---
+
+## 6. Modelos matemáticos
+
+### 6.1 Tiempo y marcos de referencia
+
+Fecha juliana a partir de la fecha civil (UTC), y después conversión a TT:
+
+$$
+\mathrm{TT} = \mathrm{UTC} + \Delta AT + 32.184\ \mathrm{s}
+$$
+
+donde $\Delta AT$ son los segundos intercalares acumulados.
+
+Tiempo sidéreo medio de Greenwich (GMST), en grados, con $T_{UT1}$ en siglos julianos desde J2000:
+
+$$
+\theta_{GMST} = 280.46061837 + 360.98564736629\,(JD_{UT1} - 2451545.0) + 0.000387933\,T^2 - \frac{T^3}{38710000}
+$$
+
+Transformación de ECI a ECEF:
+
+$$
+\mathbf{r}_{ECEF} = R_3(\theta_{GMST})\,\mathbf{r}_{ECI}
+$$
+
+donde $R_3(\theta)$ es la rotación alrededor del eje Z:
+
+$$
+R_3(\theta) =
+\begin{pmatrix}
+\cos\theta & \sin\theta & 0\\
+-\sin\theta & \cos\theta & 0\\
+0 & 0 & 1
+\end{pmatrix}
+$$
+
+*Nota:* estas expresiones son didácticas y sirven para pruebas. La implementación usa la transformación completa de GCRF a ITRF (precesión, nutación, rotación terrestre y movimiento polar) con pyerfa y datos EOP:
+
+$$
+\mathbf{r}_{ITRF} = W(t)\,R(t)\,Q(t)\,\mathbf{r}_{GCRF}
+$$
+
+donde $Q$ es la matriz de precesión y nutación, $R$ la rotación terrestre con UT1 y $W$ el movimiento polar. J2 se evalúa respecto al polo terrestre de la fecha, no respecto al eje Z de GCRF. Ignorar los 0,15° de precesión acumulada desde J2000 produjo diferencias de 0,3 a 3,5 km en 24 horas en cálculos preliminares a 500 km.
+
+### 6.2 Elementos orbitales y conversiones
+
+A partir de la posición $\mathbf{r}$ y la velocidad $\mathbf{v}$ se calculan:
+
+$$
+\mathbf{h} = \mathbf{r}\times\mathbf{v}, \qquad
+\mathbf{e} = \frac{\mathbf{v}\times\mathbf{h}}{\mu} - \frac{\mathbf{r}}{r}, \qquad
+\varepsilon = \frac{v^2}{2} - \frac{\mu}{r}
+$$
+
+Semieje mayor, excentricidad, inclinación, ascensión recta del nodo ascendente y argumento del perigeo:
+
+$$
+a = -\frac{\mu}{2\varepsilon}, \qquad
+e = \|\mathbf{e}\|, \qquad
+i = \arccos\left(\frac{h_z}{h}\right)
+$$
+
+Periodo orbital:
+
+$$
+T = 2\pi\sqrt{\frac{a^3}{\mu}}
+$$
+
+### 6.3 Dinámica orbital
+
+Ecuación de movimiento general:
+
+$$
+\ddot{\mathbf{r}} = -\frac{\mu}{r^3}\mathbf{r} + \mathbf{a}_{J_2} + \mathbf{a}_{drag} + \mathbf{a}_{SRP} + \mathbf{a}_{3B}
+$$
+
+**Perturbación J2**, con componentes en ejes alineados con el polo terrestre de la fecha:
+
+$$
+\mathbf{a}_{J_2} = -\frac{3}{2}\frac{J_2 \mu R_\oplus^2}{r^5}
+\begin{pmatrix}
+x\left(1 - \dfrac{5z^2}{r^2}\right) \\[0.8em]
+y\left(1 - \dfrac{5z^2}{r^2}\right) \\[0.8em]
+z\left(3 - \dfrac{5z^2}{r^2}\right)
+\end{pmatrix}
+$$
+
+**Arrastre atmosférico**, con densidad exponencial local:
+
+$$
+\rho(h) = \rho_0 \exp\left(-\frac{h - h_0}{H}\right)
+$$
+
+$$
+\mathbf{a}_{drag} = -\frac{1}{2}\rho\frac{C_D A}{m}\|\mathbf{v}_{rel}\|\mathbf{v}_{rel}
+$$
+
+donde $\mathbf{v}_{rel} = \mathbf{v} - \boldsymbol{\omega}_\oplus\times\mathbf{r}$ y $h = r - R_\oplus$ (aproximación esférica en la versión inicial).
+
+**Presión de radiación solar**, con función de sombra cilíndrica $\nu$:
+
+$$
+\mathbf{a}_{SRP} = \nu\,P_\odot\left(\frac{1\ \mathrm{UA}}{\|\mathbf{r}-\mathbf{r}_\odot\|}\right)^2 C_R\frac{A}{m}\frac{\mathbf{r}-\mathbf{r}_\odot}{\|\mathbf{r}-\mathbf{r}_\odot\|}
+$$
+
+Sombra cilíndrica: $\nu = 0$ si $\mathbf{r}\cdot\hat{\mathbf{s}} < 0$ y $\|\mathbf{r} - (\mathbf{r}\cdot\hat{\mathbf{s}})\hat{\mathbf{s}}\| < R_\oplus$; en otro caso $\nu = 1$, donde $\hat{\mathbf{s}}$ es el vector unitario de la Tierra al Sol. La aceleración apunta en sentido contrario al Sol.
+
+**Tercer cuerpo** (Sol o Luna):
+
+$$
+\mathbf{a}_{3B} = \mu_3\left(\frac{\mathbf{r}_3 - \mathbf{r}}{\|\mathbf{r}_3 - \mathbf{r}\|^3} - \frac{\mathbf{r}_3}{\|\mathbf{r}_3\|^3}\right)
+$$
+
+Esta forma incluye el término indirecto, que es necesario en un marco geocéntrico.
+
+### 6.4 Dinámica de actitud
+
+Cinemática con cuaterniones (escalar al final, convención de Markley):
+
+$$
+\dot{\mathbf{q}} = \frac{1}{2}\,\Omega(\boldsymbol{\omega})\,\mathbf{q},
+\qquad
+\Omega(\boldsymbol{\omega}) =
+\begin{pmatrix}
+-[\boldsymbol{\omega}\times] & \boldsymbol{\omega} \\
+-\boldsymbol{\omega}^T & 0
+\end{pmatrix}
+$$
+
+donde $[\boldsymbol{\omega}\times]$ es la matriz antisimétrica de $\boldsymbol{\omega}$.
+
+Normalización en cada paso:
+
+$$
+\mathbf{q} \leftarrow \frac{\mathbf{q}}{\|\mathbf{q}\|}
+$$
+
+Dinámica de Euler para un cuerpo rígido:
+
+$$
+\mathbf{J}\dot{\boldsymbol{\omega}} = \boldsymbol{\tau}_{total} - \boldsymbol{\omega}\times(\mathbf{J}\boldsymbol{\omega})
+$$
+
+Par magnético:
+
+$$
+\boldsymbol{\tau}_{mag} = \mathbf{m}\times\mathbf{B}
+$$
+
+Campo de un dipolo centrado, en coordenadas ECI:
+
+$$
+\mathbf{B}(\mathbf{r}) = \frac{\mu_0}{4\pi}\frac{3(\mathbf{m}_\oplus\cdot\hat{\mathbf{r}})\hat{\mathbf{r}} - \mathbf{m}_\oplus}{r^3}
+$$
+
+donde $\mathbf{m}_\oplus$ apunta aproximadamente hacia el sur geográfico.
+
+Control B-dot:
+
+$$
+\mathbf{m}_{cmd} = -k_{B}\,\dot{\mathbf{B}}_{body}
+$$
+
+con saturación:
+
+$$
+\mathbf{m}_{cmd} \leftarrow \mathbf{m}_{cmd}\cdot\min\left(1,\frac{m_{max}}{\|\mathbf{m}_{cmd}\|}\right)
+$$
+
+La derivada $\dot{\mathbf{B}}_{body}$ se aproxima con diferencias finitas entre pasos de control, o se obtiene como el cambio del campo en el marco del cuerpo, $\dot{\mathbf{B}}_{body} = \dot{\mathbf{B}}_{ECI}$ rotado por $[BN]$, más el término de rotación $-\boldsymbol{\omega}\times\mathbf{B}_{body}$.
+
+### 6.5 Energía
+
+Potencia generada por una superficie solar $i$:
+
+$$
+P_{gen,i} = \eta_i\,A_i\,G\,\max(0,\cos\theta_i)\,\nu
+$$
+
+donde $\eta_i$ es la eficiencia, $A_i$ el área, $G$ la irradiancia solar (aprox. 1361 W/m²), $\theta_i$ el ángulo entre la normal de la superficie y el Sol, y $\nu$ la función de sombra.
+
+Potencia total generada:
+
+$$
+P_{gen} = \sum_i P_{gen,i}
+$$
+
+Balance de batería, con eficiencia de carga y descarga:
+
+$$
+P_{net} = P_{gen} - P_{load}, \qquad
+\frac{dE}{dt} =
+\begin{cases}
+\eta_c\,P_{net} & P_{net} \ge 0 \\
+P_{net}/\eta_d & P_{net} < 0
+\end{cases}
+$$
+
+La generación alimenta primero las cargas y solo el excedente pasa por la batería.
+
+Los límites son $E_{min} \le E \le E_{max}$. Con la batería llena, el excedente se registra como energía descartada $E_{desc}$; en $E_{min}$, la demanda no cubierta se registra como déficit $E_{def}$. Estado de carga:
+
+$$
+SoC = \frac{E}{E_{max}}
+$$
+
+Conservación de energía por órbita, como prueba:
+
+$$
+\left|\,E_{gen} + E_{def} - E_{load} - E_{perd} - E_{desc} - \Delta E_{orbita}\,\right| < \varepsilon_E
+$$
+
+donde $E_{gen}$ y $E_{load}$ son las integrales de generación y demanda, y $E_{perd}$ las pérdidas de carga y descarga. Cada término se acumula por separado, y $\varepsilon_E$ es el 0,1 % de $E_{gen}$.
+
+### 6.6 Térmico
+
+Balance de calor en un nodo $j$ de capacidad térmica $C_j$:
+
+$$
+C_j\frac{dT_j}{dt} = Q_{sol,j} + Q_{alb,j} + Q_{IR,j} + Q_{int,j} + \sum_k G_{jk}(T_k - T_j) - \varepsilon_j\sigma A_j T_j^4
+$$
+
+Términos:
+
+$$
+Q_{sol,j} = \alpha_j\,S\,A_{sup,j}\max(0,\cos\theta_j)\,\nu
+$$
+
+$$
+Q_{alb,j} = \alpha_j\,a\,S\,F_{j}\,A_{j}
+$$
+
+$$
+Q_{IR,j} = \varepsilon_j\,\sigma\,T_{IR}^4\,F_j\,A_j
+$$
+
+donde $S$ es la constante solar, $A_{sup,j}$ el área real de la superficie expuesta al Sol, $a$ el albedo terrestre, $F_j$ el factor de vista a la Tierra, $T_{IR}$ la temperatura infrarroja de la Tierra y $Q_{int,j}$ la potencia disipada internamente.
+
+Límites de temperatura:
+
+$$
+T_{min,j} \le T_j \le T_{max,j}
+$$
+
+### 6.7 Comunicaciones
+
+Distancia de la estación al satélite, con altitud $h$ y ángulo de elevación $\varepsilon$:
+
+$$
+d = \sqrt{(R_\oplus + h)^2 - R_\oplus^2\cos^2\varepsilon} - R_\oplus\sin\varepsilon
+$$
+
+Pérdida en espacio libre:
+
+$$
+L_{fs} = \left(\frac{4\pi d f}{c}\right)^2
+$$
+
+En decibelios:
+
+$$
+L_{fs}[\text{dB}] = 20\log_{10}(d) + 20\log_{10}(f) + 20\log_{10}\left(\frac{4\pi}{c}\right)
+$$
+
+Relación portadora a ruido por hertz:
+
+$$
+\frac{C}{N_0}[\text{dBHz}] = EIRP[\text{dBW}] - L_{fs}[\text{dB}] - L_{otros}[\text{dB}] + \frac{G}{T}[\text{dB/K}] + 228.6\ \text{dBW/(K·Hz)}
+$$
+
+donde $228.6\ \text{dBW/(K·Hz)} = -10\log_{10}(k_B)$, con $k_B$ la constante de Boltzmann.
+
+Energía por bit:
+
+$$
+\frac{E_b}{N_0} = \frac{C}{N_0} - 10\log_{10}(R_b)
+$$
+
+donde $R_b$ es la tasa de bits. Visibilidad: el pase es válido cuando $\varepsilon \ge \varepsilon_{min}$.
+
+### 6.8 Métricas de validación
+
+Error de posición en el instante $k$:
+
+$$
+e_k = \|\mathbf{r}_k^{sim} - \mathbf{r}_k^{ref}\|
+$$
+
+Error RMS en un intervalo:
+
+$$
+e_{RMS} = \sqrt{\frac{1}{N}\sum_{k=1}^{N} e_k^2}
+$$
+
+Error de actitud, como ángulo de la rotación relativa entre dos cuaterniones:
+
+$$
+\theta_{err} = 2\arccos\left(\left|\mathbf{q}_{sim}^{T}\,\mathbf{q}_{ref}\right|\right)
+$$
+
+---
+
+## 7. Plan de validación
+
+| ID | Caso | Referencia | Métrica | Criterio (propuesto) |
+|---|---|---|---|---|
+| VAL-ORB-01 | Órbita circular LEO, 24 h, modelo completo | Orekit, mismo modelo | Error de posición máximo | < 1 m (meta) |
+| VAL-ORB-02 | Órbita con J2 | SGP4 | Precesión del nodo | Diferencia dentro de la incertidumbre de SGP4 |
+| VAL-ORB-03 | Sombra cilíndrica | Cálculo manual | Duración de sombra | < 1 s por pase |
+| VAL-ORB-04 | Sombra cilíndrica frente a cónica | GMAT (umbra y penumbra) | Diferencia por cruce | Se reporta, sin límite. Estimado: 4 a 5 s para ángulos beta de 0 a 30°, y más de 10 s a 60° |
+| VAL-ACT-01 | Detumbling con B-dot | Basilisk | Velocidad angular final | Menor a 0,5 °/s en el tiempo objetivo |
+| VAL-ACT-02 | Actitud en caso equivalente | Basilisk | Error de actitud | < 0,1° en una órbita (meta) |
+| VAL-EPS-01 | Potencia generada en una órbita | Cálculo manual | Energía generada | Error menor a 1 % |
+| VAL-THM-01 | Nodo térmico único | Solución analítica | Temperatura de equilibrio | Error menor a 1 K |
+| VAL-COM-01 | Pérdida en espacio libre | Fórmula cerrada | Diferencia en dB | Menor a 0,01 dB |
+| VAL-COM-02 | Visibilidad de una estación | Orekit o GMAT | Inicio y fin del pase | Menor a 1 s |
+| BM-01 | Rendimiento: una órbita a 400 km | Medición propia | Tiempo de cómputo | < 10 s (meta) |
+
+**Reporte de validación:** cada caso produce un reporte con modelo, supuestos, configuración, métricas, gráficas y resultado, con el número de ejecución y la semilla usada.
+
+---
+
+## 8. Tickets de desarrollo
+
+Los tickets están organizados por épica. Cada uno incluye dependencias y criterios de aceptación. La columna **Semestre** indica el plan preliminar.
+
+### Épica E0. Infraestructura del proyecto (Semestre 1)
+
+**T-0.1 Crear el repositorio y la estructura del paquete**
+
+- Descripción: repositorio con la estructura de la sección 4.1, `pyproject.toml`, licencia y `README`.
+- Criterios de aceptación: el paquete se instala con `pip install -e .`; el archivo de licencia es Apache-2.0 (D-09).
+- Dependencias: ninguna.
+
+**T-0.2 Configurar integración continua**
+
+- Descripción: pruebas, análisis de estilo (ruff o flake8), verificación de tipos (mypy) y reporte de cobertura en cada cambio.
+- Criterios de aceptación: el pipeline falla si alguna prueba o verificación falla; cobertura reportada.
+- Dependencias: T-0.1.
+
+**T-0.3 Definir el flujo de trabajo y las convenciones**
+
+- Descripción: ramas, revisión de código, plantilla de pull request y plantilla de issue.
+- Criterios de aceptación: documento `CONTRIBUTING.md` aprobado.
+- Dependencias: T-0.1.
+
+**T-0.4 Configurar la documentación**
+
+- Descripción: Sphinx o MkDocs, con generación automática desde docstrings.
+- Criterios de aceptación: la documentación se compila sin advertencias.
+- Dependencias: T-0.1.
+
+**T-0.5 Gestionar entornos reproducibles**
+
+- Descripción: lockfile de dependencias y archivo de entorno.
+- Criterios de aceptación: dos instalaciones limpias producen el mismo entorno.
+- Dependencias: T-0.1.
+
+### Épica E1. Núcleo (Semestre 1)
+
+**T-1.1 Constantes físicas y geodésicas**
+
+- Descripción: módulo `constants.py` con los valores de la sección 4.4 y su fuente en comentarios.
+- Criterios de aceptación: pruebas que verifican cada valor contra su referencia.
+- Dependencias: T-0.1.
+
+**T-1.2 Conversión de tiempo**
+
+- Descripción: UTC a TT, fecha juliana y GMST (sección 6.1), con pyerfa.
+- Criterios de aceptación: error menor a 1 ms frente a una referencia de tiempo conocida en fechas de prueba.
+- Dependencias: T-1.1.
+
+**T-1.3 Marcos de referencia**
+
+- Descripción: transformaciones ECI, ECEF y cuerpo, con cuaterniones y matrices de cosenos.
+- Criterios de aceptación: ida y vuelta de transformaciones con error menor a $10^{-12}$; ortogonalidad de matrices verificada.
+- Dependencias: T-1.2, T-1.10.
+
+**T-1.4 Integrador de paso fijo RK4**
+
+- Descripción: integrador básico para pruebas.
+- Criterios de aceptación: orden de convergencia de 4 medido en un oscilador armónico.
+- Dependencias: T-1.1.
+
+**T-1.5 Integrador DOP853**
+
+- Descripción: integrador de paso adaptativo con control de error.
+- Criterios de aceptación: error menor a la tolerancia configurada en el oscilador armónico y en una órbita circular.
+- Dependencias: T-1.4.
+
+**T-1.6 Bus de mensajes**
+
+- Descripción: publicación y suscripción de mensajes tipados (sección 4.2).
+- Criterios de aceptación: los mensajes son inmutables; una publicación sin suscriptores no falla; el orden de entrega es determinista.
+- Dependencias: T-0.1.
+
+**T-1.7 Planificador de simulación**
+
+- Descripción: bucle principal, orden de ejecución de modelos y subsistemas, y eventos.
+- Criterios de aceptación: dos ejecuciones con la misma semilla producen salidas idénticas (REQ-SYS-006).
+- Dependencias: T-1.5, T-1.6.
+
+**T-1.8 Configuración por archivo**
+
+- Descripción: lectura y validación de escenarios YAML o TOML.
+- Criterios de aceptación: un archivo con campos faltantes o fuera de rango produce un error antes de iniciar la simulación.
+- Dependencias: T-1.7.
+
+**T-1.9 Salida de resultados**
+
+- Descripción: escritura por lotes en HDF5 o Parquet, con metadatos de configuración.
+- Criterios de aceptación: el archivo incluye la configuración usada y la versión del paquete (REQ-SYS-007).
+- Dependencias: T-1.7.
+
+**T-1.10 Orientación terrestre (EOP)**
+
+- Descripción: lectura de UT1-UTC y movimiento polar del IERS, con un archivo fijo en el repositorio para que las pruebas sean reproducibles.
+- Criterios de aceptación: matriz de GCRF a ITRF igual a la de Orekit con los mismos EOP, dentro de una tolerancia documentada; una fecha fuera del archivo produce un error claro.
+- Dependencias: T-1.2.
+
+### Épica E2. Dinámica orbital (Semestre 1 y 2)
+
+**T-2.1 Gravedad central**
+
+- Descripción: término $-\mu\mathbf{r}/r^3$.
+- Criterios de aceptación: órbita circular con radio constante y energía conservada.
+- Dependencias: T-1.7.
+
+**T-2.2 Perturbación J2**
+
+- Descripción: sección 6.3.
+- Criterios de aceptación: precesión del nodo ascendente dentro de la fórmula analítica de primer orden.
+- Dependencias: T-2.1, T-1.3.
+
+**T-2.3 Conversión de elementos orbitales**
+
+- Descripción: sección 6.2.
+- Criterios de aceptación: ida y vuelta entre estado y elementos con error menor a $10^{-9}$.
+- Dependencias: T-2.1.
+
+**T-2.4 Modelo de atmósfera exponencial**
+
+- Descripción: densidad con $\rho_0$, $h_0$ y $H$ configurables; tabla de parámetros de Vallado.
+- Criterios de aceptación: densidad correcta en las alturas de la tabla de referencia.
+- Dependencias: T-1.1.
+
+**T-2.5 Arrastre atmosférico**
+
+- Descripción: sección 6.3, con velocidad relativa a la atmósfera.
+- Criterios de aceptación: decaimiento de la órbita con dirección y magnitud consistentes con la literatura.
+- Dependencias: T-2.4.
+
+**T-2.6 Efemérides del Sol y la Luna**
+
+- Descripción: posiciones de baja precisión (fórmulas analíticas) para pruebas, con opción de usar SPICE.
+- Criterios de aceptación: posición del Sol con error menor a un grado frente a una referencia.
+- Dependencias: T-1.2.
+
+**T-2.7 Presión de radiación solar y sombra**
+
+- Descripción: sección 6.3, con sombra cilíndrica.
+- Criterios de aceptación: entrada y salida de sombra en el caso de prueba coinciden con el cálculo manual (VAL-ORB-03).
+- Dependencias: T-2.6.
+
+**T-2.8 Tercer cuerpo**
+
+- Descripción: Sol y Luna, con el término indirecto.
+- Criterios de aceptación: diferencia frente a una referencia dentro de la tolerancia en la prueba de referencia.
+- Dependencias: T-2.6.
+
+**T-2.9 Propagador orbital completo**
+
+- Descripción: integración de todas las perturbaciones con activación selectiva.
+- Criterios de aceptación: VAL-ORB-01 en su primera versión, aunque la meta sea 1 m.
+- Dependencias: T-2.2, T-2.5, T-2.7, T-2.8, T-1.5.
+
+### Épica E3. Actitud y control (Semestre 2)
+
+**T-3.1 Cinemática de cuaterniones**
+
+- Descripción: sección 6.4, con normalización.
+- Criterios de aceptación: la norma del cuaternión se mantiene en 1 ± $10^{-12}$ durante una simulación larga.
+- Dependencias: T-1.3.
+
+**T-3.2 Dinámica de Euler**
+
+- Descripción: ecuación de Euler con inercia configurable.
+- Criterios de aceptación: rotación libre con inercia diagonal reproduce la solución conocida (REQ-ACT-001).
+- Dependencias: T-3.1, T-1.5.
+
+**T-3.3 Campo magnético dipolar**
+
+- Descripción: sección 6.4, en coordenadas ECI y en cuerpo.
+- Criterios de aceptación: magnitud en el ecuador y en los polos consistente con el dipolo.
+- Dependencias: T-2.3, T-1.3.
+
+**T-3.4 Torquer magnético**
+
+- Descripción: par $\mathbf{m}\times\mathbf{B}$ con saturación.
+- Criterios de aceptación: REQ-ACT-004 verificado con pruebas de saturación.
+- Dependencias: T-3.3.
+
+**T-3.5 Control B-dot**
+
+- Descripción: sección 6.4, con estimación de la derivada del campo.
+- Criterios de aceptación: VAL-ACT-01 con velocidad angular final bajo el criterio propuesto.
+- Dependencias: T-3.4.
+
+**T-3.6 Integración con Basilisk**
+
+- Descripción: adaptador que comparte el estado y los comandos con Basilisk en un escenario equivalente.
+- Criterios de aceptación: mismo escenario en ambos simuladores; diferencia de actitud calculada con la fórmula de la sección 6.8.
+- Dependencias: T-3.5.
+
+**T-3.7 Validación de actitud**
+
+- Descripción: VAL-ACT-02 con métricas y reporte.
+- Criterios de aceptación: reporte generado con todas las métricas; resultado frente al criterio de REQ-ACT-003.
+- Dependencias: T-3.6.
+
+### Épica E4. Energía (Semestre 3)
+
+**T-4.1 Generación solar por superficie**
+
+- Descripción: sección 6.5, con ángulo de incidencia y sombra.
+- Criterios de aceptación: VAL-EPS-01 con error menor a 1 %.
+- Dependencias: T-2.7, T-3.1.
+
+**T-4.2 Batería**
+
+- Descripción: balance de energía con límites y eficiencias.
+- Criterios de aceptación: REQ-EPS-002 verificado en pruebas de conservación.
+- Dependencias: T-4.1, T-1.7.
+
+**T-4.3 Consumo de cargas**
+
+- Descripción: perfiles de consumo por modo de operación.
+- Criterios de aceptación: los modos se configuran por archivo y se pueden cambiar durante la simulación.
+- Dependencias: T-4.2, T-1.8.
+
+**T-4.4 Reporte de energía por órbita**
+
+- Descripción: resumen de energía generada, consumida y estado de carga.
+- Criterios de aceptación: el reporte coincide con la suma de los resultados de la simulación.
+- Dependencias: T-4.3, T-1.9.
+
+### Épica E5. Térmico (Semestre 3)
+
+**T-5.1 Modelo de nodo único**
+
+- Descripción: sección 6.6 con un solo nodo.
+- Criterios de aceptación: VAL-THM-01 con error menor a 1 K frente a la solución analítica.
+- Dependencias: T-1.4, T-2.7.
+
+**T-5.2 Modelo de nodos múltiples**
+
+- Descripción: conductancias entre nodos y factores de vista.
+- Criterios de aceptación: solución estable con paso de tiempo configurado; balance de energía cerrado.
+- Dependencias: T-5.1.
+
+**T-5.3 Insolación, albedo e infrarrojo terrestre**
+
+- Descripción: términos externos de la sección 6.6.
+- Criterios de aceptación: efecto del albedo verificado con un caso de sensibilidad.
+- Dependencias: T-5.2, T-2.6.
+
+**T-5.4 Límites y reporte de violaciones**
+
+- Descripción: detección de temperaturas fuera de límites y registro de eventos.
+- Criterios de aceptación: REQ-THM-002 verificado con límites conocidos.
+- Dependencias: T-5.3.
+
+### Épica E6. Comunicaciones (Semestre 3)
+
+**T-6.1 Geometría de visibilidad**
+
+- Descripción: sección 6.7, distancia y elevación desde una estación ECEF.
+- Criterios de aceptación: VAL-COM-02 con inicio y fin de pase dentro de 1 s.
+- Dependencias: T-1.3, T-2.9.
+
+**T-6.2 Pérdida en espacio libre**
+
+- Descripción: fórmula en lineal y en decibelios.
+- Criterios de aceptación: VAL-COM-01 dentro de 0,01 dB.
+- Dependencias: T-6.1.
+
+**T-6.3 Balance de enlace**
+
+- Descripción: C/N0 y Eb/N0 con parámetros de la estación y del transmisor.
+- Criterios de aceptación: REQ-COM-001 verificado con cálculo manual.
+- Dependencias: T-6.2.
+
+**T-6.4 Catálogo de estaciones terrenas**
+
+- Descripción: archivo de estaciones con latitud, longitud, altura y ángulo mínimo de elevación.
+- Criterios de aceptación: carga y validación de estaciones desde configuración.
+- Dependencias: T-1.8.
+
+### Épica E7. Validación y benchmarks (Semestres 2 a 4)
+
+**T-7.1 Adaptador de Orekit**
+
+- Descripción: ejecución de un escenario equivalente en Orekit y lectura de sus resultados.
+- Criterios de aceptación: mismo escenario en ambos simuladores; formato de comparación común.
+- Dependencias: T-2.9.
+
+**T-7.2 Adaptador de SGP4**
+
+- Descripción: generación de posiciones con SGP4 a partir de TLE o elementos equivalentes.
+- Criterios de aceptación: comparación con tolerancia documentada por la incertidumbre de SGP4.
+- Dependencias: T-2.9.
+
+**T-7.3 Adaptador de GMAT**
+
+- Descripción: ejecución de escenarios equivalentes en GMAT para visibilidad y sombra.
+- Criterios de aceptación: VAL-ORB-04 (semestre 2) y VAL-COM-02 (semestre 3) con resultados de GMAT.
+- Dependencias: T-2.7 para la sombra; T-6.1 para la visibilidad.
+
+**T-7.4 Módulo de métricas**
+
+- Descripción: RMS, máximo, percentiles y ángulo de error de actitud (sección 6.8).
+- Criterios de aceptación: pruebas con valores conocidos.
+- Dependencias: T-1.9.
+
+**T-7.5 Generador de reportes**
+
+- Descripción: reporte por caso con modelo, supuestos, configuración, métricas y gráficas.
+- Criterios de aceptación: reporte generado de forma automática para cada caso de validación.
+- Dependencias: T-7.4.
+
+**T-7.6 Benchmark BM-01**
+
+- Descripción: medición del tiempo de una órbita a 400 km en una computadora de referencia.
+- Criterios de aceptación: resultado documentado con especificaciones de la computadora (NFR-001).
+- Dependencias: T-2.9.
+
+**T-7.7 Documento de verificación y validación**
+
+- Descripción: documento que sigue la estructura de NASA-STD-7009 con el plan, los casos y los resultados.
+- Criterios de aceptación: revisado por el asesor.
+- Dependencias: T-7.5, todos los casos VAL.
+
+### Épica E8. Interfaz y uso (Semestre 4)
+
+**T-8.1 Interfaz de línea de comandos**
+
+- Descripción: comandos para ejecutar, validar y reportar escenarios.
+- Criterios de aceptación: `odss run escenario.yaml` produce resultados y reporte.
+- Dependencias: T-1.8, T-1.9.
+
+**T-8.2 Escenarios de ejemplo**
+
+- Descripción: un escenario por órbita de referencia, documentado.
+- Criterios de aceptación: cada escenario se ejecuta sin errores en la integración continua.
+- Dependencias: T-8.1.
+
+**T-8.3 Cuaderno de uso en Python**
+
+- Descripción: ejemplos en cuadernos para usuarios que no quieran usar la línea de comandos.
+- Criterios de aceptación: se ejecuta de principio a fin en Google Colab.
+- Dependencias: T-8.2.
+
+### Épica E9. Documentación de tesis (Semestres 1 a 4)
+
+**T-9.1 Anteproyecto**
+
+- Descripción: documento en LaTeX (ya en borrador, `anteproyecto.tex`).
+- Criterios de aceptación: aprobado por el asesor.
+- Dependencias: D-08.
+
+**T-9.2 Capítulo de marco teórico**
+
+- Descripción: desarrollo de las secciones 6.1 a 6.8 con referencias.
+- Criterios de aceptación: cada ecuación tiene referencia y supuestos.
+- Dependencias: T-9.1.
+
+**T-9.3 Capítulo de diseño**
+
+- Descripción: arquitectura, contratos, decisiones y riesgos del PDR y TDR.
+- Criterios de aceptación: coincide con el código en la versión final.
+- Dependencias: T-1.7.
+
+**T-9.4 Capítulo de validación**
+
+- Descripción: resultados de VAL y BM, con tablas y gráficas.
+- Criterios de aceptación: cada resultado se puede reproducir con su configuración.
+- Dependencias: T-7.7.
+
+**T-9.5 Conclusiones y trabajo futuro**
+
+- Descripción: resumen de resultados, limitaciones y mejoras, incluida la aceleración en C/C++.
+- Criterios de aceptación: aprobado por el asesor.
+- Dependencias: T-9.4.
+
+---
+
+## 9. Cronograma por semestre
+
+| Semestre | Épicas | Hitos |
+|---|---|---|
+| 1 | E0, E1, E2 (hasta T-2.5) | Núcleo funcional, órbita con J2 y arrastre, pruebas automatizadas. |
+| 2 | E2 (T-2.6 a T-2.9), E3, E7 (T-7.1, T-7.2, T-7.3 sombra, T-7.4) | Propagador completo, actitud con B-dot, integración con Basilisk, primera validación. |
+| 3 | E4, E5, E6, E7 (T-7.3 visibilidad) | Subsistemas de energía, térmico y comunicaciones en versión básica. |
+| 4 | E7 (completo), E8, E9 | Validación completa, interfaz, documento final y defensa. |
+
+Si el tiempo no alcanza, el orden de recorte es: térmico de nodos múltiples (T-5.2), tercer cuerpo de la Luna (parte de T-2.8), y la interfaz de línea de comandos (T-8.1) se reemplaza por un cuaderno.
+
+---
+
+## 10. Preguntas abiertas
+
+1. Asesor de tesis (D-08).
+2. Fechas de inicio y del PDR (D-17).
+3. Reglas de la UNAM o del programa sobre el uso de herramientas de IA en la tesis.
+4. Criterios definitivos de aceptación de VAL-ORB-01 y VAL-ACT-02. Los valores marcados como "meta" se confirman después de la primera validación.
+
+---
+
+## 11. Referencias
+
+Estas referencias deben verificarse (editorial, edición, año y DOI) antes de citarse en la tesis.
+
+- Vallado, D. A. (2013). *Fundamentals of Astrodynamics and Applications* (4.ª ed.). Microcosm Press.
+- Montenbruck, O., & Gill, E. (2000). *Satellite Orbits: Models, Methods and Applications*. Springer.
+- Markley, F. L., & Crassidis, J. L. (2014). *Fundamentals of Spacecraft Attitude Determination and Control*. Springer.
+- Sidi, M. J. (1997). *Spacecraft Dynamics and Control*. Cambridge University Press.
+- Wertz, J. R., & Larson, W. J. (Eds.) (1999). *Space Mission Analysis and Design* (3.ª ed.). Microcosm / Kluwer.
+- Gilmore, D. G. (Ed.) (2002). *Spacecraft Thermal Control Handbook*. AIAA.
+- Patel, M. R. (2004). *Spacecraft Power Systems*. CRC Press.
+- Kenneally, P. W., Piggott, S., & Schaub, H. (2018). Basilisk: A flexible, scalable and modular astrodynamics simulation framework. *ICATT 2018*.
+- Vallado, D. A., Crawford, P., Hujsak, R., & Kelso, T. S. (2006). Revisiting Spacetrack Report #3. *AIAA 2006-6753*.
+- Pavlis, N. K., et al. (2012). The development and evaluation of the Earth Gravitational Model 2008 (EGM2008). *Journal of Geophysical Research*.
+- Alken, P., et al. (2021). International Geomagnetic Reference Field: the thirteenth generation. *Earth, Planets and Space*.
+- NASA-STD-7009. *Standard for Models and Simulations*.
+- Heidt, H., et al. (2000). CubeSat: A new generation of picosatellite for education and industry low-cost space experimentation. *SmallSat Conference*.
+- Cal Poly. *CubeSat Design Specification*. Revisión vigente.
+- Orekit (CS GROUP). Biblioteca abierta de astrodinámica. https://www.orekit.org
+- GMAT (NASA). Herramienta abierta de diseño de misiones. https://github.com/nasa/GMAT
+- AVSLab. *Basilisk*. https://github.com/AVSLab/basilisk
