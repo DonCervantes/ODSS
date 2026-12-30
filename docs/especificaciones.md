@@ -57,6 +57,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - Sección 4.4: momento dipolar corregido con los coeficientes de IGRF-13 (antes $7.94 \times 10^{22}$), y $J_2$ con más cifras.
 - T-1.3: módulo `quaternion.py` separado de `frames.py`.
 - T-1.5: criterio corregido, porque la tolerancia no limita el error acumulado.
+- T-1.6: los canales del bus se identifican por el tipo del mensaje, no por texto, y se elimina el campo `frame`.
 - T-1.10: serie de EOP incluida y tolerancia frente a Orekit.
 
 **Versión 0.2**
@@ -205,6 +206,7 @@ src/odss/
 │   ├── eop.py         # Orientación terrestre: UT1 y movimiento polar
 │   ├── constants.py   # Constantes físicas y geodésicas
 │   ├── integrators.py # RK4, DOP853
+│   ├── messages.py    # Mensajes inmutables
 │   ├── bus.py         # Bus de mensajes tipado
 │   └── scheduler.py   # Bucle de simulación y eventos
 ├── models/
@@ -241,17 +243,17 @@ Cada modelo o subsistema implementa una interfaz mínima:
 class Subsystem(Protocol):
     name: str
     def configure(self, cfg: dict) -> None: ...
-    def inputs(self) -> set[str]: ...          # mensajes que consume
-    def outputs(self) -> set[str]: ...         # mensajes que publica
+    def inputs(self) -> set[type[Message]]: ...   # mensajes que consume
+    def outputs(self) -> set[type[Message]]: ...  # mensajes que publica
     def step(self, t: float, bus: Bus) -> None: ...
 ```
 
-Los mensajes son dataclasses inmutables. Ejemplos:
+Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo del mensaje identifica el canal, y el marco de cada campo queda fijado por su nombre y su documentación. Cada mensaje se define al implementar su subsistema:
 
 | Mensaje | Campos principales | Publicado por |
 |---|---|---|
-| `OrbitState` | `t`, `r_eci[3]`, `v_eci[3]`, `frame="ECI"` | Dinámica orbital |
-| `AttitudeState` | `t`, `q[4]`, `omega[3]`, `frame="ECI2B"` | Actitud |
+| `OrbitState` | `t`, `r_eci[3]`, `v_eci[3]` | Dinámica orbital |
+| `AttitudeState` | `t`, `q[4]`, `omega[3]`, con `q` de ECI a cuerpo | Actitud |
 | `MagneticField` | `t`, `B_body[3]`, `B_eci[3]` | Actitud, a partir del modelo de campo |
 | `PowerState` | `t`, `P_gen`, `P_load`, `SoC` | Energía |
 | `ThermalState` | `t`, `T_nodes[n]` | Térmico |
