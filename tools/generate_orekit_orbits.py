@@ -1,4 +1,4 @@
-"""Propagar con Orekit las órbitas de referencia, con gravedad central y J2.
+"""Propagar con Orekit las órbitas de referencia, con J2 y con J2 y arrastre.
 
 No forma parte de la CI porque necesita Java. Ejecutar desde la raíz:
 
@@ -11,9 +11,11 @@ from typing import Any
 
 import orekit_setup
 
-from odss.core.constants import J2, MU_EARTH, R_EARTH
+from odss.core.constants import FLATTENING, J2, MU_EARTH, R_EARTH
+from odss.models.atmosphere import VALLADO_LAYERS
 
-OUTPUT = orekit_setup.ROOT / "tests/data/orekit_j2_orbits.json"
+DATA = orekit_setup.ROOT / "tests/data"
+MASS, AREA, DRAG_COEFFICIENT = 4.0, 0.03, 2.2
 START = "2025-03-01T00:00:00+00:00"
 HOURS = 24
 # Nombre, altitud [m], inclinación [grados] y ascensión recta del nodo [grados].
@@ -42,10 +44,22 @@ def circular_state(altitude: float, inclination: float, node: float) -> list[flo
 def main() -> None:
     """Propagar cada órbita y guardar un estado por hora."""
     orekit_setup.start()
+    propagate("orekit_j2_orbits.json", drag=False)
+    propagate("orekit_drag_orbits.json", drag=True)
+
+
+def propagate(output: str, drag: bool) -> None:
+    """Propagar las órbitas con J2 y, si se pide, con arrastre.
+
+    Orekit admite una sola capa exponencial: se usa la de la altitud inicial.
+    """
     from org.hipparchus.geometry.euclidean.threed import Vector3D
     from org.hipparchus.ode.nonstiff import DormandPrince853Integrator
+    from org.orekit.bodies import OneAxisEllipsoid
+    from org.orekit.forces.drag import DragForce, IsotropicDrag
     from org.orekit.forces.gravity import J2OnlyPerturbation
     from org.orekit.frames import FramesFactory
+    from org.orekit.models.earth.atmosphere import SimpleExponentialAtmosphere
     from org.orekit.orbits import (
         CartesianOrbit,
         KeplerianOrbit,
@@ -73,9 +87,17 @@ def main() -> None:
         propagator.setOrbitType(OrbitType.CARTESIAN)
         propagator.setMu(MU_EARTH)
         propagator.addForceModel(J2OnlyPerturbation(MU_EARTH, R_EARTH, J2, itrf))
-        propagator.setInitialState(
-            SpacecraftState(CartesianOrbit(pv, gcrf, start, MU_EARTH))
-        )
+        initial = SpacecraftState(CartesianOrbit(pv, gcrf, start, MU_EARTH))
+        propagator.setInitialState(initial.withMass(MASS))
+        layer = next(layer for layer in VALLADO_LAYERS if layer.base == altitude)
+        if drag:
+            shape = OneAxisEllipsoid(R_EARTH, FLATTENING, itrf)
+            atmosphere = SimpleExponentialAtmosphere(
+                shape, layer.density, layer.base, layer.scale
+            )
+            propagator.addForceModel(
+                DragForce(atmosphere, IsotropicDrag(AREA, DRAG_COEFFICIENT))
+            )
         states, fixed, elements = [], [], []
         for hour in range(1, HOURS + 1):
             state = propagator.propagate(start.shiftedBy(3600.0 * hour))
@@ -92,17 +114,17 @@ def main() -> None:
                     orbit.getAnomaly(PositionAngleType.TRUE),
                 ]
             )
-        cases.append(
-            {
-                "name": name,
-                "initial": y0,
-                "hourly": states,
-                "hourly_itrf": fixed,
-                "hourly_elements": elements,
-            }
-        )
-    data = {"source": orekit_setup.SOURCE, "start": START, "cases": cases}
-    OUTPUT.write_text(
+        case: dict[str, Any] = {"name": name, "initial": y0, "hourly": states}
+        if drag:
+            case["layer"] = list(layer)
+        else:
+            case |= {"hourly_itrf": fixed, "hourly_elements": elements}
+        cases.append(case)
+    data: dict[str, Any] = {"source": orekit_setup.SOURCE, "start": START}
+    if drag:
+        data |= {"mass": MASS, "area": AREA, "coefficient": DRAG_COEFFICIENT}
+    data["cases"] = cases
+    (DATA / output).write_text(
         json.dumps(data, indent=1, ensure_ascii=False) + "\n",
         encoding="utf-8",
         newline="\n",

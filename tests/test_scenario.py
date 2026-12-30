@@ -17,6 +17,9 @@ from odss.core.elements import state_to_elements
 from odss.core.integrators import DOP853, RK4
 from odss.core.messages import OrbitState
 from odss.core.time import tt_from_utc
+from odss.models.atmosphere import ExponentialAtmosphere, Layer
+from odss.models.drag import Drag
+from odss.models.orbit import OrbitDynamics
 
 EXAMPLES = sorted((Path(__file__).parents[1] / "escenarios").glob("*.toml"))
 MINIMAL = """\
@@ -30,6 +33,13 @@ salida_s = 120
 altitud_km = 500
 inclinacion_deg = 97.4
 """
+DRAG = """\
+[fuerzas]
+arrastre = true
+[satelite]
+area_arrastre_m2 = 0.03
+masa_kg = 4
+"""
 
 
 def write(folder: Path, text: str) -> Path:
@@ -42,7 +52,7 @@ def test_minimal_file_uses_the_documented_defaults(tmp_path: Path) -> None:
     scenario = load_scenario(write(tmp_path, MINIMAL))
     assert scenario.start == datetime(2025, 3, 1, tzinfo=UTC)
     assert (scenario.duration, scenario.step, scenario.output_step) == (600, 60, 120)
-    assert (scenario.seed, scenario.j2) == (0, True)
+    assert (scenario.seed, scenario.j2, scenario.drag) == (0, True, None)
     assert scenario.elements.a == R_EARTH + 500e3
     assert scenario.elements.i == math.radians(97.4)
     assert scenario.elements.e == scenario.elements.raan == 0.0
@@ -60,6 +70,7 @@ def test_example_shows_the_real_defaults(tmp_path: Path) -> None:
         duration=86400.0,
         output_step=600.0,
         elements=dataclasses.replace(minimal.elements, raan=math.radians(120.0)),
+        drag=Drag(4.0, 0.039, 2.2),
         source=example.source,
     )
     assert example == same
@@ -95,6 +106,42 @@ def test_rk4_forces_and_seed(tmp_path: Path) -> None:
     scenario = load_scenario(write(tmp_path, text))
     assert (scenario.seed, scenario.j2) == (7, False)
     assert scenario.integrator == RK4(10.0)
+
+
+def test_drag_with_a_custom_atmosphere(tmp_path: Path) -> None:
+    text = (
+        MINIMAL
+        + DRAG
+        + (
+            "[atmosfera]\naltitud_base_km = 500\n"
+            "densidad_base_kg_m3 = 2e-12\naltura_escala_km = 70\n"
+        )
+    )
+    scenario = load_scenario(write(tmp_path, text))
+    atmosphere = ExponentialAtmosphere((Layer(500e3, 2e-12, 70e3),))
+    assert scenario.drag == Drag(4.0, 0.03, 2.2, atmosphere)
+    dynamics = scenario.simulation().dynamics
+    assert isinstance(dynamics, OrbitDynamics)
+    assert dynamics.drag == scenario.drag
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "error"),
+    [
+        ("masa_kg = 4", "", "Falta satelite.masa_kg"),
+        ("masa_kg = 4", "masa_kg = 0", "masa_kg = 0 debe ser mayor que 0"),
+        ("area_arrastre_m2 = 0.03", "area_m2 = 1", "Falta satelite.area_arrastre_m2"),
+        ("[satelite]", "[satelites]", "Falta satelite"),
+        ("arrastre = true", "arrastre = false", "satelite no es un campo conocido"),
+        ("masa_kg = 4", "masa_kg = 4\n[atmosfera]", "Falta atmosfera.altitud_base_km"),
+    ],
+)
+def test_invalid_drag_is_explained(
+    tmp_path: Path, old: str, new: str, error: str
+) -> None:
+    assert old in DRAG
+    with pytest.raises(ScenarioError, match=error):
+        load_scenario(write(tmp_path, MINIMAL + DRAG.replace(old, new)))
 
 
 def test_custom_eop_file_is_relative_to_the_scenario(tmp_path: Path) -> None:

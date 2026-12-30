@@ -23,6 +23,19 @@ anomalia_verdadera_deg = 0.0   # Opcional.
 
 [fuerzas]                      # Sección opcional.
 j2 = true
+arrastre = true                # Por defecto false. Requiere la sección satelite.
+
+[satelite]                     # Solo con arrastre.
+masa_kg = 4.0
+area_arrastre_m2 = 0.039       # Área media de un 3U que gira al azar: superficie / 4.
+coeficiente_arrastre = 2.2     # Opcional.
+
+# Opcional, solo con arrastre: una sola capa exponencial en lugar de la tabla de
+# Vallado. Sirve para probar otra actividad solar.
+# [atmosfera]
+# altitud_base_km = 500
+# densidad_base_kg_m3 = 6.967e-13
+# altura_escala_km = 63.822
 
 [integrador]                   # Sección opcional.
 tipo = "dop853"                # "dop853" o "rk4".

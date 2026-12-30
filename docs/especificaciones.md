@@ -65,6 +65,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-2.4 y T-2.5: la densidad usa la altitud geodésica, no la esférica. El escenario incluye la masa y el área del satélite.
 - T-1.11: ticket nuevo para cubrir REQ-ORB-005. Los ángulos se guardan en radianes.
 - T-1.10: serie de EOP incluida y tolerancia frente a Orekit.
 
@@ -221,6 +222,7 @@ src/odss/
 ├── models/
 │   ├── gravity.py     # Gravedad central, J2 (y J3, J4 opcionales)
 │   ├── orbit.py       # Dinámica orbital para el planificador
+│   ├── atmosphere.py  # Densidad atmosférica
 │   ├── drag.py        # Arrastre atmosférico
 │   ├── srp.py         # Presión de radiación solar y sombra
 │   ├── third_body.py  # Sol y Luna
@@ -295,6 +297,7 @@ Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo d
 | $\mu_\oplus$ | $3.986004418 \times 10^{14}$ m³/s² | WGS84 |
 | $R_\oplus$ (ecuatorial) | $6\,378\,137$ m | WGS84 |
 | $J_2$ | $1.08262617385 \times 10^{-3}$ | EGM2008, sin marea |
+| $f$ (achatamiento) | $1/298.257223563$ | WGS84 |
 | $\omega_\oplus$ | $7.2921150 \times 10^{-5}$ rad/s | IERS |
 | $S$ (1 UA) | $1361$ W/m² | IAU 2015, resolución B3 |
 | UA | $149\,597\,870\,700$ m | IAU 2012, resolución B2 |
@@ -541,7 +544,7 @@ $$
 \mathbf{a}_{drag} = -\frac{1}{2}\rho\frac{C_D A}{m}\|\mathbf{v}_{rel}\|\mathbf{v}_{rel}
 $$
 
-donde $\mathbf{v}_{rel} = \mathbf{v} - \boldsymbol{\omega}_\oplus\times\mathbf{r}$ y $h = r - R_\oplus$ (aproximación esférica en la versión inicial).
+donde $\mathbf{v}_{rel} = \mathbf{v} - \boldsymbol{\omega}_\oplus\times\mathbf{r}$ y $h$ es la altitud geodésica sobre el elipsoide WGS84. Con $h = r - R_\oplus$, la altitud tendría un error de hasta 21 km cerca de los polos, es decir, cerca de 40 % en la densidad a 500 km. La simulación se detiene con un error si el satélite baja de 80 km sobre el radio ecuatorial.
 
 **Presión de radiación solar**, con función de sombra cilíndrica $\nu$:
 
@@ -892,13 +895,13 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 **T-2.4 Modelo de atmósfera exponencial**
 
 - Descripción: densidad con $\rho_0$, $h_0$ y $H$ configurables; tabla de parámetros de Vallado.
-- Criterios de aceptación: densidad correcta en las alturas de la tabla de referencia.
+- Criterios de aceptación: densidad correcta en las alturas de la tabla de referencia, y parámetros configurables desde el escenario.
 - Dependencias: T-1.1.
 
 **T-2.5 Arrastre atmosférico**
 
 - Descripción: sección 6.3, con velocidad relativa a la atmósfera.
-- Criterios de aceptación: decaimiento de la órbita con dirección y magnitud consistentes con la literatura.
+- Criterios de aceptación: decaimiento de una órbita circular a menos de 0.2 % de la fórmula analítica; diferencia con Orekit menor a 1 cm en 24 horas con la misma capa de densidad.
 - Dependencias: T-2.4.
 
 **T-2.6 Efemérides del Sol y la Luna**

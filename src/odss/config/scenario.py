@@ -22,6 +22,8 @@ from odss.core.eop import EopTable, bundled_eop
 from odss.core.integrators import DOP853, RK4, Integrator
 from odss.core.scheduler import Simulation
 from odss.core.time import tt_from_utc
+from odss.models.atmosphere import ExponentialAtmosphere, Layer
+from odss.models.drag import Drag
 from odss.models.orbit import OrbitDynamics
 from odss.subsystems.orbit_products import OrbitProducts
 
@@ -52,6 +54,8 @@ class Scenario:
         Elementos orbitales iniciales en GCRF.
     j2
         Activa la perturbación J2.
+    drag
+        Arrastre atmosférico, o ``None`` si está desactivado.
     integrator
         Integrador configurado.
     eop
@@ -67,6 +71,7 @@ class Scenario:
     seed: int
     elements: OrbitalElements
     j2: bool
+    drag: Drag | None
     integrator: Integrator
     eop: EopTable
     source: str
@@ -74,7 +79,7 @@ class Scenario:
     def simulation(self) -> Simulation:
         """Crear la simulación, que queda validada y lista para ejecutarse."""
         return Simulation(
-            dynamics=OrbitDynamics(j2=self.j2, eop=self.eop),
+            dynamics=OrbitDynamics(j2=self.j2, drag=self.drag, eop=self.eop),
             y0=np.concatenate(elements_to_state(self.elements)),
             integrator=self.integrator,
             subsystems=[OrbitProducts(self.eop)],
@@ -133,7 +138,9 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
 
     table = root.table("fuerzas", optional=True)
     j2 = table.boolean("j2", default=True)
+    use_drag = table.boolean("arrastre", default=False)
     table.finish()
+    drag = _parse_drag(root) if use_drag else None
 
     integrator = _parse_integrator(root.table("integrador", optional=True), step)
     root.finish()
@@ -145,6 +152,7 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
         seed=seed,
         elements=elements,
         j2=j2,
+        drag=drag,
         integrator=integrator,
         eop=_load_eop(folder / eop_file) if eop_file else bundled_eop(),
         source=source,
@@ -171,6 +179,24 @@ def _parse_orbit(table: "_Table") -> OrbitalElements:
             f"{MAX_ALTITUDE / 1e3:.0f} km"
         )
     return OrbitalElements(a, eccentricity, math.radians(inclination), *angles)
+
+
+def _parse_drag(root: "_Table") -> Drag:
+    table = root.table("satelite")
+    mass = table.number("masa_kg", above=0.0)
+    area = table.number("area_arrastre_m2", above=0.0)
+    coefficient = table.number("coeficiente_arrastre", above=0.0, default=2.2)
+    table.finish()
+    if "atmosfera" not in root:
+        return Drag(mass, area, coefficient)
+    table = root.table("atmosfera")
+    layer = Layer(
+        base=table.number("altitud_base_km", low=0.0) * 1e3,
+        density=table.number("densidad_base_kg_m3", above=0.0),
+        scale=table.number("altura_escala_km", low=1.0) * 1e3,
+    )
+    table.finish()
+    return Drag(mass, area, coefficient, ExponentialAtmosphere((layer,)))
 
 
 def _parse_integrator(table: "_Table", step: float) -> Integrator:
@@ -203,6 +229,9 @@ class _Table:
         self._name = name
         self._data = data
         self._known: list[str] = []
+
+    def __contains__(self, key: str) -> bool:
+        return key in self._data
 
     def table(self, key: str, optional: bool = False) -> "_Table":
         value = self._get(key, {} if optional else None)
