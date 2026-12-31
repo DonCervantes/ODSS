@@ -148,7 +148,7 @@ def test_batches_do_not_change_the_data(
     bus = Bus()
     with ResultWriter(tmp_path / "x.h5", [Sample], {}) as writer:
         for k in range(10):
-            bus.publish(Sample(float(k), k / 2, np.array([k, -k])))
+            bus.publish(Sample(float(k), k / 2, np.array([k, -k], dtype=float)))
             writer.record(float(k), bus)
     loaded = load_results(tmp_path / "x.h5")
     np.testing.assert_array_equal(loaded.t, range(10))
