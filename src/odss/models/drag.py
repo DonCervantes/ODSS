@@ -56,13 +56,14 @@ class Drag:
         ----------
         Vallado (2013), sección 8.6.2.
         """
-        # Producto vectorial explícito: np.cross es lento con vectores de 3.
         x, y, z = r.tolist()
-        a, b, c = pole.tolist()
-        wind = OMEGA_EARTH * np.array([b * z - c * y, c * x - a * z, a * y - b * x])
-        relative = v - wind
-        speed = math.sqrt(relative @ relative)
+        vx, vy, vz = v.tolist()
+        px, py, pz = pole.tolist()
+        # Velocidad relativa al aire: v - omega x r.
+        vx -= OMEGA_EARTH * (py * z - pz * y)
+        vy -= OMEGA_EARTH * (pz * x - px * z)
+        vz -= OMEGA_EARTH * (px * y - py * x)
+        speed = math.sqrt(vx * vx + vy * vy + vz * vz)
         density = self.atmosphere.density(geodetic_altitude(r, pole))
         factor = -0.5 * density * self.coefficient * self.area / self.mass * speed
-        acceleration: Array = factor * relative
-        return acceleration
+        return np.array([factor * vx, factor * vy, factor * vz])

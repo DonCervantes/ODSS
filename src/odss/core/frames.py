@@ -1,5 +1,7 @@
 """Transformaciones entre marcos de referencia."""
 
+from functools import lru_cache
+
 import erfa
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -7,6 +9,7 @@ from numpy.typing import ArrayLike, NDArray
 from odss.core.constants import OMEGA_EARTH
 from odss.core.eop import EopValues
 from odss.core.time import julian_date_tt, julian_date_utc
+from odss.core.vectors import cross
 
 
 def gcrf_to_itrf_matrix(t: float, eop: EopValues) -> NDArray[np.float64]:
@@ -24,19 +27,13 @@ def gcrf_to_itrf_matrix(t: float, eop: EopValues) -> NDArray[np.float64]:
     Returns
     -------
     ndarray
-        Matriz de 3x3 tal que ``r_itrf = matriz @ r_gcrf``.
+        Matriz de 3x3, de solo lectura, tal que ``r_itrf = matriz @ r_gcrf``.
 
     References
     ----------
     IERS Conventions (2010), nota técnica 36, capítulo 5.
     """
-    tt = julian_date_tt(t)
-    ut1 = erfa.utcut1(*julian_date_utc(t), eop.ut1_utc)
-    x, y, s = erfa.xys06a(*tt)
-    celestial = erfa.c2ixys(x + eop.dx, y + eop.dy, s)
-    polar_motion = erfa.pom00(eop.xp, eop.yp, erfa.sp00(*tt))
-    matrix: NDArray[np.float64] = erfa.c2tcio(celestial, erfa.era00(*ut1), polar_motion)
-    return matrix
+    return _earth_rotation(t, eop)[0]
 
 
 def gcrf_to_itrf_state(
@@ -50,7 +47,7 @@ def gcrf_to_itrf_state(
     matrix = gcrf_to_itrf_matrix(t, eop)
     r_itrf = matrix @ np.asarray(r_gcrf, dtype=np.float64)
     v_itrf = matrix @ np.asarray(v_gcrf, dtype=np.float64)
-    return r_itrf, v_itrf - np.cross(_earth_rate_itrf(t, eop), r_itrf)
+    return r_itrf, v_itrf - cross(_earth_rotation(t, eop)[1], r_itrf)
 
 
 def itrf_to_gcrf_state(
@@ -63,11 +60,25 @@ def itrf_to_gcrf_state(
     matrix = gcrf_to_itrf_matrix(t, eop)
     r = np.asarray(r_itrf, dtype=np.float64)
     v = np.asarray(v_itrf, dtype=np.float64)
-    return matrix.T @ r, matrix.T @ (v + np.cross(_earth_rate_itrf(t, eop), r))
+    return matrix.T @ r, matrix.T @ (v + cross(_earth_rotation(t, eop)[1], r))
 
 
-def _earth_rate_itrf(t: float, eop: EopValues) -> NDArray[np.float64]:
-    """Calcular la velocidad angular terrestre en ITRF, con movimiento polar."""
-    polar_motion = erfa.pom00(eop.xp, eop.yp, erfa.sp00(*julian_date_tt(t)))
-    rate: NDArray[np.float64] = polar_motion @ np.array([0.0, 0.0, OMEGA_EARTH])
-    return rate
+@lru_cache(maxsize=8)
+def _earth_rotation(
+    t: float, eop: EopValues
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Calcular la matriz de GCRF a ITRF y la velocidad angular terrestre en ITRF.
+
+    Se guardan los últimos resultados porque varios componentes piden la misma
+    orientación en cada intervalo.
+    """
+    tt = julian_date_tt(t)
+    ut1 = erfa.utcut1(*julian_date_utc(t), eop.ut1_utc)
+    x, y, s = erfa.xys06a(*tt)
+    celestial = erfa.c2ixys(x + eop.dx, y + eop.dy, s)
+    polar_motion = erfa.pom00(eop.xp, eop.yp, erfa.sp00(*tt))
+    matrix: NDArray[np.float64] = erfa.c2tcio(celestial, erfa.era00(*ut1), polar_motion)
+    rate: NDArray[np.float64] = OMEGA_EARTH * polar_motion[:, 2]
+    matrix.setflags(write=False)
+    rate.setflags(write=False)
+    return matrix, rate

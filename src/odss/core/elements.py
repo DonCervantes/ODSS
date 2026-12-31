@@ -7,6 +7,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from odss.core.constants import MU_EARTH
+from odss.core.vectors import cross
 
 Array = NDArray[np.float64]
 
@@ -69,7 +70,7 @@ def elements_to_state(elements: OrbitalElements) -> tuple[Array, Array]:
     Vallado (2013), algoritmo 10.
     """
     node, normal = _plane(elements.i, elements.raan)
-    transverse = np.cross(normal, node)
+    transverse = cross(normal, node)
     p = elements.a * (1.0 - elements.e**2)
     u = elements.argp + elements.nu
     radius = p / (1.0 + elements.e * math.cos(elements.nu))
@@ -101,7 +102,7 @@ def state_to_elements(r: ArrayLike, v: ArrayLike) -> OrbitalElements:
     if r.shape != (3,) or v.shape != (3,) or not finite:
         raise ValueError("Posición y velocidad deben ser vectores finitos de 3")
     radius = math.sqrt(r @ r)
-    momentum = np.cross(r, v)
+    momentum = cross(r, v)
     h = math.sqrt(momentum @ momentum)
     if h == 0.0:
         raise ValueError("La trayectoria es una recta, no una elipse")
@@ -116,7 +117,7 @@ def state_to_elements(r: ArrayLike, v: ArrayLike) -> OrbitalElements:
     if horizontal > _SINGULAR * h:
         raan = math.atan2(momentum[0], -momentum[1])
     node, _ = _plane(i, raan)
-    u = math.atan2(r @ np.cross(momentum / h, node), r @ node)
+    u = math.atan2(r @ cross(momentum / h, node), r @ node)
 
     e_cos = h**2 / (MU_EARTH * radius) - 1.0
     e_sin = (r @ v) * h / (MU_EARTH * radius)

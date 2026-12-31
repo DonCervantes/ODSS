@@ -1,4 +1,8 @@
-"""Gravedad terrestre: término central y perturbación J2."""
+"""Gravedad terrestre: término central y perturbación J2.
+
+Las fuerzas se evalúan miles de veces por órbita. Operan componente a componente
+porque con vectores de tres elementos es varias veces más rápido que NumPy.
+"""
 
 import math
 
@@ -27,8 +31,9 @@ def central_gravity(r: Array) -> Array:
     ----------
     Montenbruck y Gill (2000), capítulo 2.
     """
-    acceleration: Array = -MU_EARTH / math.sqrt(r @ r) ** 3 * r
-    return acceleration
+    x, y, z = r.tolist()
+    factor = -MU_EARTH / math.sqrt(x * x + y * y + z * z) ** 3
+    return np.array([factor * x, factor * y, factor * z])
 
 
 def j2_gravity(r: Array, pole: Array) -> Array:
@@ -53,9 +58,13 @@ def j2_gravity(r: Array, pole: Array) -> Array:
     ----------
     Montenbruck y Gill (2000), capítulo 3.
     """
-    distance = math.sqrt(r @ r)
-    height = float(r @ pole)
-    ratio = height / distance
-    factor = -1.5 * J2 * MU_EARTH * R_EARTH**2 / distance**5
-    acceleration: Array = factor * ((1 - 5 * ratio**2) * r + 2 * height * pole)
-    return acceleration
+    x, y, z = r.tolist()
+    px, py, pz = pole.tolist()
+    square = x * x + y * y + z * z
+    height = x * px + y * py + z * pz
+    factor = -1.5 * J2 * MU_EARTH * R_EARTH**2 / (square * square * math.sqrt(square))
+    radial = factor * (1.0 - 5.0 * height * height / square)
+    axial = factor * 2.0 * height
+    return np.array(
+        [radial * x + axial * px, radial * y + axial * py, radial * z + axial * pz]
+    )

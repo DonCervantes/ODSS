@@ -25,8 +25,9 @@ def third_body_gravity(r: Array, body: Array, mu: float) -> Array:
     ----------
     Montenbruck y Gill (2000), sección 3.3.
     """
-    relative = body - r
-    near = math.sqrt(relative @ relative) ** 3
-    far = math.sqrt(body @ body) ** 3
-    acceleration: Array = mu * (relative / near - body / far)
-    return acceleration
+    bx, by, bz = body.tolist()
+    x, y, z = r.tolist()
+    dx, dy, dz = bx - x, by - y, bz - z
+    near = mu / math.sqrt(dx * dx + dy * dy + dz * dz) ** 3
+    far = mu / math.sqrt(bx * bx + by * by + bz * bz) ** 3
+    return np.array([near * dx - far * bx, near * dy - far * by, near * dz - far * bz])
