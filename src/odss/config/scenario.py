@@ -21,13 +21,14 @@ from odss.core.constants import R_EARTH
 from odss.core.elements import OrbitalElements, elements_to_state
 from odss.core.eop import EopTable, bundled_eop
 from odss.core.integrators import DOP853, RK4, Integrator
-from odss.core.scheduler import Dynamics, Simulation
+from odss.core.scheduler import Dynamics, Simulation, Subsystem
 from odss.core.time import tt_from_utc
 from odss.models.atmosphere import ExponentialAtmosphere, Layer
 from odss.models.attitude import RigidBody, SpacecraftDynamics
 from odss.models.drag import Drag
 from odss.models.orbit import OrbitDynamics
 from odss.models.srp import SolarPressure
+from odss.subsystems.adcs import MagneticEnvironment
 from odss.subsystems.orbit_products import OrbitProducts
 
 FORMAT_VERSION = 1
@@ -101,15 +102,18 @@ class Scenario:
     def simulation(self) -> Simulation:
         """Crear la simulación, que queda validada y lista para ejecutarse."""
         dynamics: Dynamics = self.dynamics
+        eop = self.dynamics.eop
+        subsystems: list[Subsystem] = [OrbitProducts(eop)]
         y0 = np.concatenate(elements_to_state(self.elements))
         if self.attitude is not None:
             dynamics = SpacecraftDynamics(self.dynamics, self.attitude.body)
             y0 = np.concatenate((y0, self.attitude.q, self.attitude.omega))
+            subsystems.append(MagneticEnvironment(eop))
         return Simulation(
             dynamics=dynamics,
             y0=y0,
             integrator=self.integrator,
-            subsystems=[OrbitProducts(self.dynamics.eop)],
+            subsystems=subsystems,
             t0=tt_from_utc(self.start),
             duration=self.duration,
             step=self.step,

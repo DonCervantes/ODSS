@@ -66,6 +66,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-3.3 y T-3.4: el dipolo está inclinado y gira con la Tierra. Usa IGRF-14, época 2025, en lugar de IGRF-13, época 2020, porque los datos de orientación terrestre incluidos son de 2024 y 2025.
 - T-3.1 y T-3.2: el cuaternión se normaliza al publicarlo. Se rechazan las inercias físicamente imposibles.
 - Rendimiento: con intervalos de control de 1 s se recomienda RK4 (sección 4.3).
 - T-2.7 a T-2.9: la presión solar usa la fracción iluminada de cada intervalo, no un salto.
@@ -227,6 +228,7 @@ src/odss/
 ├── models/
 │   ├── gravity.py     # Gravedad central, J2 (y J3, J4 opcionales)
 │   ├── orbit.py       # Dinámica orbital para el planificador
+│   ├── attitude.py    # Dinámica de actitud, junto con la órbita
 │   ├── atmosphere.py  # Densidad atmosférica
 │   ├── drag.py        # Arrastre atmosférico
 │   ├── srp.py         # Presión de radiación solar y sombra
@@ -235,8 +237,7 @@ src/odss/
 │   └── ephemeris.py   # Posición del Sol y la Luna
 ├── subsystems/
 │   ├── orbit_products.py  # Órbita en ECEF y elementos orbitales
-│   ├── attitude.py    # Dinámica de actitud y cuaterniones
-│   ├── adcs.py        # Control B-dot
+│   ├── adcs.py        # Campo magnético, actuador y control B-dot
 │   ├── eps.py         # Energía
 │   ├── thermal.py     # Nodos térmicos
 │   └── comms.py       # Balance de enlace y visibilidad
@@ -277,7 +278,9 @@ Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo d
 | `EarthFixedState` | `t`, `r_ecef[3]`, `v_ecef[3]` | Productos orbitales |
 | `OsculatingElements` | `t`, `a`, `e`, `i`, `raan`, `argp`, `nu` | Productos orbitales |
 | `AttitudeState` | `t`, `q[4]`, `omega[3]`, con `q` de ECI a cuerpo | Actitud |
-| `MagneticField` | `t`, `B_body[3]`, `B_eci[3]` | Actitud, a partir del modelo de campo |
+| `MagneticField` | `t`, `b_eci[3]`, `b_body[3]` | Campo magnético |
+| `MomentCommand` | `t`, `m_body[3]`, momento solicitado | Control de actitud |
+| `MagneticMoment` | `t`, `m_body[3]`, momento aplicado | Actuador magnético |
 | `PowerState` | `t`, `P_gen`, `P_load`, `SoC` | Energía |
 | `ThermalState` | `t`, `T_nodes[n]` | Térmico |
 | `LinkBudget` | `t`, `elevation`, `range`, `C_N0`, `Eb_N0` | Comunicaciones |
@@ -324,7 +327,9 @@ Los tiempos son de una computadora de desarrollo, no la medición formal de BM-0
 | $k_B$ | $1.380649 \times 10^{-23}$ J/K | SI |
 | $\sigma$ | $5.670374419 \times 10^{-8}$ W/m²K⁴ | SI |
 | $\mu_0$ | $1.25663706127 \times 10^{-6}$ N/A² | CODATA 2022 |
-| $m_{\oplus}$ (dipolo) | $7.708 \times 10^{22}$ A·m² | IGRF-13, época 2020 |
+| $(g_1^1, h_1^1, g_1^0)$ (dipolo) | $(-1410.3,\ 4545.5,\ -29350.0)$ nT, en ITRF | IGRF-14, época 2025 |
+| $a$ (radio geomagnético) | $6\,371\,200$ m | IGRF |
+| $m_{\oplus}$ (dipolo) | $7.690 \times 10^{22}$ A·m² | Derivado de los coeficientes |
 
 ### 4.5 Comportamiento de los modelos
 
@@ -332,7 +337,7 @@ Los tiempos son de una computadora de desarrollo, no la medición formal de BM-0
 
 **Área efectiva.** En v1, el arrastre y la SRP usan un área constante configurable (D-12).
 
-**Actitud.** El estado se integra como cuaterniones y velocidad angular. El par total es la suma del par magnético y de los pares externos configurados. El cuaternión se normaliza al publicarlo.
+**Actitud.** El estado se integra como cuaterniones y velocidad angular. El par total es la suma del par magnético y de los pares externos configurados. El cuaternión se normaliza al publicarlo. El actuador limita la magnitud del vector $\mathbf{m}$, no cada eje, y alcanza al instante el momento solicitado.
 
 **Energía.** La potencia generada es la suma de las superficies solares iluminadas. La batería se integra con límites de carga y descarga.
 
@@ -622,7 +627,9 @@ $$
 \mathbf{B}(\mathbf{r}) = \frac{\mu_0}{4\pi}\frac{3(\mathbf{m}_\oplus\cdot\hat{\mathbf{r}})\hat{\mathbf{r}} - \mathbf{m}_\oplus}{r^3}
 $$
 
-donde $\mathbf{m}_\oplus$ apunta aproximadamente hacia el sur geográfico.
+donde $\mathbf{m}_\oplus$ apunta aproximadamente hacia el sur geográfico. Se obtiene de los coeficientes de grado 1 de IGRF, $\mathbf{m}_\oplus = \frac{4\pi a^3}{\mu_0}(g_1^1, h_1^1, g_1^0)$ en ITRF, así que está inclinado 9,2° y gira con la Tierra.
+
+Frente al IGRF-14 completo, entre 300 y 1000 km de altitud, el dipolo difiere 25 % en promedio y hasta 67 % cerca de la anomalía del Atlántico Sur. La dirección difiere 9° en promedio y hasta 34°.
 
 Control B-dot:
 
@@ -965,7 +972,7 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 **T-3.3 Campo magnético dipolar**
 
 - Descripción: sección 6.4, en coordenadas ECI y en cuerpo.
-- Criterios de aceptación: magnitud en el ecuador y en los polos consistente con el dipolo.
+- Criterios de aceptación: magnitud en el ecuador y en los polos consistente con el dipolo, y coincidencia con los términos de grado 1 de IGRF calculados por Orekit.
 - Dependencias: T-2.3, T-1.3.
 
 **T-3.4 Torquer magnético**
@@ -1204,6 +1211,7 @@ Estas referencias deben verificarse (editorial, edición, año y DOI) antes de c
 - Kenneally, P. W., Piggott, S., & Schaub, H. (2018). Basilisk: A flexible, scalable and modular astrodynamics simulation framework. *ICATT 2018*.
 - Vallado, D. A., Crawford, P., Hujsak, R., & Kelso, T. S. (2006). Revisiting Spacetrack Report #3. *AIAA 2006-6753*.
 - Pavlis, N. K., et al. (2012). The development and evaluation of the Earth Gravitational Model 2008 (EGM2008). *Journal of Geophysical Research*.
+- IAGA (2024). *International Geomagnetic Reference Field: 14th generation*. Coeficientes publicados por NOAA NCEI.
 - Alken, P., et al. (2021). International Geomagnetic Reference Field: the thirteenth generation. *Earth, Planets and Space*.
 - NASA-STD-7009. *Standard for Models and Simulations*.
 - Heidt, H., et al. (2000). CubeSat: A new generation of picosatellite for education and industry low-cost space experimentation. *SmallSat Conference*.

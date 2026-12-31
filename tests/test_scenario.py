@@ -15,7 +15,7 @@ from odss.core.bus import Bus
 from odss.core.constants import R_EARTH
 from odss.core.elements import state_to_elements
 from odss.core.integrators import DOP853, RK4
-from odss.core.messages import AttitudeState, OrbitState
+from odss.core.messages import AttitudeState, MagneticField, OrbitState
 from odss.core.time import tt_from_utc
 from odss.models.atmosphere import ExponentialAtmosphere, Layer
 from odss.models.drag import Drag
@@ -193,9 +193,17 @@ def test_attitude_is_converted_and_simulated(tmp_path: Path) -> None:
     half = math.sqrt(0.5)
     assert scenario.attitude.q == pytest.approx((0, 0, half, half), abs=1e-15)
     states: list[AttitudeState] = []
-    scenario.simulation().run(lambda t, bus: states.append(bus.latest(AttitudeState)))
+    fields: list[MagneticField] = []
+
+    def record(t: float, bus: Bus) -> None:
+        states.append(bus.latest(AttitudeState))
+        fields.append(bus.latest(MagneticField))
+
+    scenario.simulation().run(record)
     np.testing.assert_allclose(states[0].omega, scenario.attitude.omega)
     assert len(states) == 6
+    for field in fields:
+        assert 15e-6 < np.linalg.norm(field.b_body) < 60e-6
 
 
 def test_full_inertia_matrix(tmp_path: Path) -> None:

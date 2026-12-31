@@ -42,8 +42,11 @@ def test_solar_pressure() -> None:
     assert math.isclose(c.P_SUN, 4.5398e-6, rel_tol=1e-4)
 
 
-def test_dipole_matches_igrf13_first_order_terms() -> None:
-    g10, g11, h11 = -29404.8e-9, -1450.9e-9, 4652.5e-9
-    magnitude = math.hypot(g10, g11, h11)
-    moment = 4 * math.pi / c.MU_0 * magnitude * 6_371_200.0**3
-    assert math.isclose(c.M_EARTH_DIPOLE, moment, rel_tol=1e-3)
+def test_dipole_moment_and_pole() -> None:
+    """Momento y polo geomagnético de 2025, publicados por el WDC de Kioto."""
+    x, y, z = (-component for component in c.EARTH_DIPOLE)
+    size = math.hypot(x, y, z)
+    moment = 4 * math.pi / c.MU_0 * size * c.R_GEOMAGNETIC**3
+    assert math.isclose(moment, 7.69e22, rel_tol=1e-3)
+    assert math.degrees(math.asin(z / size)) == pytest.approx(80.8, abs=0.1)
+    assert math.degrees(math.atan2(y, x)) == pytest.approx(-72.8, abs=0.1)
