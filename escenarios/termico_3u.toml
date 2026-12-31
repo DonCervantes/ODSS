@@ -1,4 +1,4 @@
-# Escenario de ejemplo: temperatura de un CubeSat 3U como un solo nodo. Los campos
+# Escenario de ejemplo: temperatura de un CubeSat 3U con tres nodos. Los campos
 # comunes se explican en heliosincrona_500km.toml y giro_libre_3u.toml.
 #
 # Los valores son típicos de un 3U, no los de un satélite concreto. Los de la
@@ -23,48 +23,75 @@ inercia_kg_m2 = [0.041, 0.042, 0.0067]
 velocidad_angular_deg_s = [0.1, 0.2, 0.5]
 
 [termico]                      # Con esta sección se simula la temperatura.
-capacidad_termica_j_k = 3600   # 4 kg por 900 J/(kg K), como el aluminio.
-temperatura_inicial_c = 20
-calor_interno_w = 2.5          # Constante. Aquí, el consumo en reposo.
 # Promedios globales, que se usan si no se indican otros. Con cero se apagan.
 albedo = 0.29                  # Fracción de la luz solar que refleja la Tierra.
 infrarrojo_tierra_w_m2 = 239.7
 
-# Un bloque por superficie. La normal apunta hacia fuera, en ejes del cuerpo.
-# La absortividad promedia las celdas y el resto de la cara. En una celda se
-# descuenta la luz que convierte en electricidad: 0.91 por (1 - 0.30) = 0.64.
-[[termico.superficies]]
+# Un bloque por nodo. Las capacidades suman 3600 J/K: 4 kg por 900 J/(kg K), como el
+# aluminio. El calor interno es constante y suma 2.5 W, el consumo en reposo.
+[[termico.nodos]]
+nombre = "paneles"
+capacidad_termica_j_k = 700
+temperatura_inicial_c = 20
+
+# Un bloque por superficie del nodo anterior. La normal apunta hacia fuera, en ejes
+# del cuerpo. La absortividad promedia las celdas y el resto de la cara. En una celda
+# se descuenta la luz que convierte en electricidad: 0.91 por (1 - 0.30) = 0.64.
+[[termico.nodos.superficies]]
 normal = [1, 0, 0]
 area_m2 = 0.034
 absortividad = 0.70
 emisividad = 0.85
 
-[[termico.superficies]]
+[[termico.nodos.superficies]]
 normal = [-1, 0, 0]
 area_m2 = 0.034
 absortividad = 0.70
 emisividad = 0.85
 
-[[termico.superficies]]
+[[termico.nodos.superficies]]
 normal = [0, 1, 0]
 area_m2 = 0.034
 absortividad = 0.70
 emisividad = 0.85
 
-[[termico.superficies]]
+[[termico.nodos.superficies]]
 normal = [0, -1, 0]
 area_m2 = 0.034
 absortividad = 0.70
 emisividad = 0.85
 
-[[termico.superficies]]
+[[termico.nodos]]
+nombre = "estructura"          # Incluye la electrónica.
+capacidad_termica_j_k = 2640
+temperatura_inicial_c = 20
+calor_interno_w = 2.3
+
+[[termico.nodos.superficies]]
 normal = [0, 0, 1]
 area_m2 = 0.01
 absortividad = 0.70
 emisividad = 0.85
 
-[[termico.superficies]]
+[[termico.nodos.superficies]]
 normal = [0, 0, -1]
 area_m2 = 0.01
 absortividad = 0.70
 emisividad = 0.85
+
+[[termico.nodos]]
+nombre = "bateria"             # Nodo interno: sin superficies exteriores.
+capacidad_termica_j_k = 260
+temperatura_inicial_c = 20
+calor_interno_w = 0.2
+
+# Calor que pasa entre dos nodos por cada grado de diferencia.
+[[termico.conductancias]]
+nodo_a = "paneles"
+nodo_b = "estructura"
+conductancia_w_k = 1.0
+
+[[termico.conductancias]]
+nodo_a = "estructura"
+nodo_b = "bateria"
+conductancia_w_k = 0.2

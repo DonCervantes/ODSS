@@ -2,7 +2,8 @@
 
 Cada subsistema define aquí su mensaje cuando se implementa. Todas las
 magnitudes están en unidades SI. Los metadatos de cada campo indican la forma de su
-arreglo y su unidad, que también se guarda con los resultados.
+arreglo y su unidad, que también se guarda con los resultados. En la forma, ``None``
+admite cualquier tamaño.
 """
 
 from dataclasses import dataclass, field, fields
@@ -34,7 +35,7 @@ class Message:
             value = getattr(self, item.name)
             if "shape" in item.metadata:
                 value = np.array(value, dtype=np.float64)
-                if value.shape != item.metadata["shape"]:
+                if not _matches(value.shape, item.metadata["shape"]):
                     raise ValueError(
                         f"{type(self).__name__}.{item.name} debe tener forma "
                         f"{item.metadata['shape']}, no {value.shape}"
@@ -43,6 +44,12 @@ class Message:
                 object.__setattr__(self, item.name, value)
             if not np.isfinite(value).all():
                 raise ValueError(f"{type(self).__name__}.{item.name} no es finito")
+
+
+def _matches(shape: tuple[int, ...], expected: tuple[int | None, ...]) -> bool:
+    return len(shape) == len(expected) and all(
+        size in (None, found) for found, size in zip(shape, expected, strict=True)
+    )
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -247,7 +254,7 @@ class SolarIllumination(Message):
 
 @dataclass(frozen=True, slots=True, eq=False)
 class ThermalState(Message):
-    """Temperatura y flujos de calor en este instante.
+    """Temperatura y flujos de calor de cada nodo en este instante.
 
     Attributes
     ----------
@@ -261,13 +268,16 @@ class ThermalState(Message):
         Calor absorbido de la radiación infrarroja de la Tierra [W].
     q_internal
         Calor disipado en el interior [W].
+    q_conducted
+        Calor que recibe de los demás nodos [W]. Es negativo si lo entrega.
     q_radiated
         Calor radiado al espacio [W].
     """
 
-    temperature: float = field(metadata={"unit": "K"})
-    q_solar: float = field(metadata={"unit": "W"})
-    q_albedo: float = field(metadata={"unit": "W"})
-    q_infrared: float = field(metadata={"unit": "W"})
-    q_internal: float = field(metadata={"unit": "W"})
-    q_radiated: float = field(metadata={"unit": "W"})
+    temperature: Array = field(metadata={"shape": (None,), "unit": "K"})
+    q_solar: Array = field(metadata={"shape": (None,), "unit": "W"})
+    q_albedo: Array = field(metadata={"shape": (None,), "unit": "W"})
+    q_infrared: Array = field(metadata={"shape": (None,), "unit": "W"})
+    q_internal: Array = field(metadata={"shape": (None,), "unit": "W"})
+    q_conducted: Array = field(metadata={"shape": (None,), "unit": "W"})
+    q_radiated: Array = field(metadata={"shape": (None,), "unit": "W"})

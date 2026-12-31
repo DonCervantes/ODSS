@@ -1,4 +1,4 @@
-"""Temperatura de un nodo (VAL-THM-01)."""
+"""Temperatura de los nodos del satélite (VAL-THM-01)."""
 
 import math
 
@@ -21,7 +21,13 @@ from odss.core.bus import Bus
 from odss.core.constants import AU, R_EARTH
 from odss.core.messages import Array, ThermalState
 from odss.models.illumination import earth_view_factor
-from odss.models.thermal import EarthRadiation, ThermalNode, ThermalSurface
+from odss.models.thermal import (
+    Conductance,
+    EarthRadiation,
+    ThermalNetwork,
+    ThermalNode,
+    ThermalSurface,
+)
 from odss.subsystems.solar import SolarEnvironment
 from odss.subsystems.thermal import ThermalSystem
 
@@ -41,9 +47,16 @@ def plate(capacity: float, internal: float, direction: Array = SUN) -> ThermalNo
 EMISSION = SIGMA * 0.05 * (0.85 + 0.6)
 
 
+def advance(node: ThermalNode, initial: float, heat: float, duration: float) -> float:
+    """Avanzar un solo nodo."""
+    network = ThermalNetwork((node,))
+    result = network.advance(np.array([initial]), np.array([heat]), duration)
+    return float(result[0])
+
+
 def run(
-    node: ThermalNode,
-    initial: float,
+    network: ThermalNetwork,
+    initial: tuple[float, ...],
     normal: Array,
     steps: int,
     earth: EarthRadiation = NO_EARTH,
@@ -54,7 +67,7 @@ def run(
     def record(_: float, bus: Bus) -> None:
         states.append(bus.latest(ThermalState))
 
-    system = ThermalSystem(node, initial, earth)
+    system = ThermalSystem(network, initial, earth)
     simulate([SolarEnvironment(), system], normal, steps, record, omega=omega)
     return states
 
@@ -69,11 +82,11 @@ def test_equilibrium_in_sunlight(
     """VAL-THM-01: el calor absorbido e interno es igual al radiado."""
     angle = math.radians(tilt)
     node = plate(60.0, 3.0, math.cos(angle) * SUN + math.sin(angle) * SIDE)
-    last = run(node, initial, orbit_normal(80.0), 93)[-1]
+    last = run(ThermalNetwork((node,)), (initial,), orbit_normal(80.0), 93)[-1]
     heat = absorptivity * 0.05 * IRRADIANCE * abs(math.cos(angle)) + 3.0
-    assert last.temperature == pytest.approx((heat / EMISSION) ** 0.25, abs=0.2)
-    assert last.q_radiated == pytest.approx(heat, rel=5e-3)
-    assert last.q_solar + last.q_internal == pytest.approx(heat, rel=5e-3)
+    assert last.temperature[0] == pytest.approx((heat / EMISSION) ** 0.25, abs=0.2)
+    assert last.q_radiated[0] == pytest.approx(heat, rel=5e-3)
+    assert last.q_solar[0] + last.q_internal[0] == pytest.approx(heat, rel=5e-3)
 
 
 def test_eclipses_match_an_independent_solution() -> None:
@@ -83,7 +96,7 @@ def test_eclipses_match_an_independent_solution() -> None:
     retrasan la sombra un segundo.
     """
     normal = SIDE
-    states = run(plate(500.0, 2.0), 290.0, normal, 93)
+    states = run(ThermalNetwork((plate(500.0, 2.0),)), (290.0,), normal, 93)
     node = ascending_node(normal)
     toward = np.cross(normal, node)
     middle = math.atan2(-SUN @ toward, -SUN @ node) % (2 * math.pi)
@@ -105,10 +118,10 @@ def test_eclipses_match_an_independent_solution() -> None:
             dense_output=True,
         )
         for i in range(math.ceil(start / step), math.floor(end / step) + 1):
-            found = states[i].temperature
+            found = states[i].temperature[0]
             assert found == pytest.approx(solution.sol(i * step)[0], abs=0.05)
         temperature = solution.y[0, -1]
-    values = [state.temperature for state in states]
+    values = [state.temperature[0] for state in states]
     assert max(values) - min(values) > 50.0
 
 
@@ -144,11 +157,11 @@ def test_nadir_face_and_sensitivity_to_the_albedo() -> None:
     results = []
     for albedo in (0.0, 0.29):
         earth = EarthRadiation(albedo, 239.7)
-        states = run(body, 280.0, SIDE, 186, earth, rate * SIDE)
+        states = run(ThermalNetwork((body,)), (280.0,), SIDE, 186, earth, rate * SIDE)
         expected = reference(albedo)
-        found = [state.temperature for state in states]
+        found = [state.temperature[0] for state in states]
         np.testing.assert_allclose(found, expected, atol=0.05)
-        assert states[5].q_infrared == pytest.approx(0.85 * 239.7 * area / H**2)
+        assert states[5].q_infrared[0] == pytest.approx(0.85 * 239.7 * area / H**2)
         results.append((max(found), max(expected)))
     increase = results[1][0] - results[0][0]
     assert increase > 5.0
@@ -190,7 +203,7 @@ def test_albedo_follows_the_sun_over_the_ground() -> None:
 @pytest.mark.parametrize("duration", [1.0, 500.0, 1e5])
 def test_cooling_matches_the_analytical_solution(duration: float) -> None:
     """Sin calor, ``T = (T0^-3 + 3 k t / C)^(-1/3)``."""
-    found = plate(500.0, 0.0).advance(350.0, 0.0, duration)
+    found = advance(plate(500.0, 0.0), 350.0, 0.0, duration)
     expected = (350.0**-3 + 3 * EMISSION * duration / 500.0) ** (-1 / 3)
     assert found == pytest.approx(expected, rel=1e-6)
 
@@ -206,15 +219,14 @@ def test_heating_matches_the_analytical_solution(target: float) -> None:
         return 500.0 / (4 * EMISSION * limit**3) * shape
 
     duration = time(target) - time(100.0)
-    found = plate(500.0, 0.0).advance(100.0, EMISSION * limit**4, duration)
+    found = advance(plate(500.0, 0.0), 100.0, EMISSION * limit**4, duration)
     assert found == pytest.approx(target, abs=1e-3)
 
 
 @pytest.mark.parametrize("capacity", [1.0, 1e3, 1e6])
 def test_any_heat_capacity_is_stable(capacity: float) -> None:
-    node = plate(capacity, 5.0)
-    temperature = node.advance(3.0, 100.0, 60.0)
-    assert 3.0 < temperature <= node.equilibrium(100.0) * (1 + 1e-9)
+    temperature = advance(plate(capacity, 5.0), 3.0, 100.0, 60.0)
+    assert 3.0 < temperature <= (100.0 / EMISSION) ** 0.25 * (1 + 1e-9)
 
 
 @pytest.mark.parametrize(
@@ -238,13 +250,119 @@ def test_invalid_nodes_are_rejected() -> None:
     surfaces = plate(1.0, 0.0).surfaces
     with pytest.raises(ValueError, match="capacidad térmica"):
         ThermalNode(0.0, surfaces, 1.0)
-    with pytest.raises(ValueError, match="al menos una superficie"):
-        ThermalNode(1.0, (), 1.0)
     with pytest.raises(ValueError, match="calor interno"):
         ThermalNode(1.0, surfaces, -1.0)
     with pytest.raises(ValueError, match="albedo"):
         EarthRadiation(albedo=1.1)
     with pytest.raises(ValueError, match="infrarroja"):
         EarthRadiation(infrared=math.inf)
-    with pytest.raises(ValueError, match="temperatura inicial"):
-        ThermalSystem(plate(1.0, 0.0), 0.0, NO_EARTH)
+
+
+INNER = ThermalNode(200.0, (), 3.0)
+
+
+@pytest.mark.parametrize(
+    ("nodes", "links", "error"),
+    [
+        ((INNER,), (), "nodo térmico 1 no puede perder calor"),
+        (
+            (plate(1.0, 0.0), INNER, INNER),
+            (Conductance(1, 2, 1.0),),
+            "nodo térmico 2 no puede perder calor",
+        ),
+        ((plate(1.0, 0.0),), (Conductance(0, 1, 1.0),), "No existe el nodo térmico 1"),
+    ],
+)
+def test_invalid_networks_are_rejected(
+    nodes: tuple[ThermalNode, ...], links: tuple[Conductance, ...], error: str
+) -> None:
+    with pytest.raises(ValueError, match=error):
+        ThermalNetwork(nodes, links)
+
+
+def test_invalid_conductances_are_rejected() -> None:
+    with pytest.raises(ValueError, match="dos nodos distintos"):
+        Conductance(1, 1, 1.0)
+    with pytest.raises(ValueError, match="finita y positiva"):
+        Conductance(0, 1, 0.0)
+
+
+def test_initial_temperatures_are_checked() -> None:
+    network = ThermalNetwork((plate(1.0, 0.0),))
+    with pytest.raises(ValueError, match="finita y positiva"):
+        ThermalSystem(network, (0.0,), NO_EARTH)
+    with pytest.raises(ValueError, match="Cada nodo"):
+        ThermalSystem(network, (280.0, 280.0), NO_EARTH)
+
+
+def test_two_nodes_approach_each_other_exponentially() -> None:
+    """Casi sin radiación, la diferencia cae como ``exp(-G t (1/C1 + 1/C2))``."""
+    skin = ThermalSurface((1.0, 0.0, 0.0), 1e-6, 0.5, 0.5)
+    nodes = (ThermalNode(300.0, (skin,), 0.0), ThermalNode(100.0, (), 0.0))
+    # Dos uniones entre los mismos nodos se suman.
+    links = (Conductance(0, 1, 0.3), Conductance(1, 0, 0.2))
+    found = ThermalNetwork(nodes, links).advance(
+        np.array([300.0, 260.0]), np.zeros(2), 100.0
+    )
+    difference = 40.0 * math.exp(-0.5 * 100.0 * (1 / 300 + 1 / 100))
+    assert found[0] - found[1] == pytest.approx(difference, rel=1e-4)
+    # El calor que pierde uno lo gana el otro.
+    assert 300.0 * found[0] + 100.0 * found[1] == pytest.approx(116e3, rel=1e-6)
+
+
+def three_nodes() -> ThermalNetwork:
+    """Exterior, estructura con una cara, y un nodo interno."""
+    face = ThermalSurface((0.0, 0.0, 1.0), 0.02, 0.5, 0.8)
+    nodes = (plate(80.0, 0.0), ThermalNode(900.0, (face,), 2.0), INNER)
+    return ThermalNetwork(nodes, (Conductance(0, 1, 0.8), Conductance(1, 2, 0.15)))
+
+
+def test_steady_state_of_an_internal_node() -> None:
+    """Todo el calor del nodo interno sale por su única conductancia."""
+    heat = np.array([20.0, 2.0, 3.0])
+    network = three_nodes()
+    found = network.advance(np.full(3, 250.0), heat, 1e5)
+    assert found[2] - found[1] == pytest.approx(3.0 / 0.15, rel=1e-6)
+    assert sum(network.radiated(found)) == pytest.approx(25.0, rel=1e-6)
+    np.testing.assert_allclose(network.conducted(found)[2], -3.0, rtol=1e-6)
+
+
+def test_transient_of_three_nodes_matches_scipy() -> None:
+    """REQ-THM-001: solución numérica de referencia, escrita aparte."""
+    emission = [EMISSION, SIGMA * 0.02 * 0.8]
+
+    def change(_: float, y: Array) -> list[float]:
+        outer, middle, inner = y
+        first, second = 0.8 * (middle - outer), 0.15 * (inner - middle)
+        return [
+            (40.0 + first - emission[0] * outer**4) / 80.0,
+            (2.0 - first + second - emission[1] * middle**4) / 900.0,
+            (3.0 - second) / 200.0,
+        ]
+
+    initial = np.array([200.0, 290.0, 320.0])
+    solution = solve_ivp(change, (0.0, 3000.0), initial, "Radau", rtol=1e-9, atol=1e-9)
+    network, found = three_nodes(), initial
+    for _ in range(50):
+        found = network.advance(found, np.array([40.0, 2.0, 3.0]), 60.0)
+    np.testing.assert_allclose(found, solution.y[:, -1], atol=1e-3)
+
+
+def test_energy_balance_closes_over_an_orbit() -> None:
+    """El calor recibido menos el radiado es el que almacenan los nodos."""
+    initial, steps = (250.0, 280.0, 300.0), 930
+    network = three_nodes()
+    states = run(network, initial, SIDE, steps, EarthRadiation())
+    step = PERIOD / steps
+    net = [
+        s.q_solar + s.q_albedo + s.q_infrared + s.q_internal - s.q_radiated
+        for s in states
+    ]
+    received = np.trapezoid(net, dx=step, axis=0)
+    conducted = np.trapezoid([s.q_conducted for s in states], dx=step, axis=0)
+    assert float(np.sum(conducted)) == pytest.approx(0.0, abs=1e-6)
+    capacity = np.array([80.0, 900.0, 200.0])
+    stored = capacity * (states[-1].temperature - np.array(initial))
+    solar = np.trapezoid([sum(s.q_solar) for s in states], dx=step)
+    # Cada nodo cierra a menos de 0.2 % del calor solar de la órbita.
+    np.testing.assert_allclose(received + conducted, stored, atol=2e-3 * solar)

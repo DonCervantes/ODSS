@@ -59,21 +59,20 @@ class ResultWriter:
         self._partial = path.with_name(path.name + ".partial")
         self._kinds = sorted(kinds, key=lambda kind: kind.__name__)
         self._attributes = attributes
-        self._rows: dict[str, list[Any]] = {}
+        self._rows: dict[str, list[Any]] = {"t": []}
+        self._units = {"t": "s"}
+        for kind in self._kinds:
+            for item in fields(kind):
+                if item.name != "t":
+                    name = f"{kind.__name__}/{item.name}"
+                    self._rows[name] = []
+                    self._units[name] = item.metadata.get("unit", "")
 
     def __enter__(self) -> Self:
         self._file = h5py.File(self._partial, "w")
         self._file.attrs["format_version"] = FORMAT_VERSION
         for name, value in self._attributes.items():
             self._file.attrs[name] = value
-        self._create("t", (), "s")
-        self._file["t"].attrs["description"] = "Segundos TT desde J2000.0"
-        for kind in self._kinds:
-            for item in fields(kind):
-                if item.name != "t":
-                    shape = item.metadata.get("shape", ())
-                    unit = item.metadata.get("unit", "")
-                    self._create(f"{kind.__name__}/{item.name}", shape, unit)
         return self
 
     def __exit__(
@@ -101,7 +100,7 @@ class ResultWriter:
         if len(self._rows["t"]) >= BATCH:
             self._flush()
 
-    def _create(self, name: str, shape: tuple[int, ...], unit: str) -> None:
+    def _create(self, name: str, shape: tuple[int, ...]) -> None:
         dataset = self._file.create_dataset(
             name,
             shape=(0, *shape),
@@ -111,16 +110,21 @@ class ResultWriter:
             compression="gzip",
             shuffle=True,
         )
-        dataset.attrs["unit"] = unit
-        self._rows[name] = []
+        dataset.attrs["unit"] = self._units[name]
+        if name == "t":
+            dataset.attrs["description"] = "Segundos TT desde J2000.0"
 
     def _flush(self) -> None:
         for name, rows in self._rows.items():
             if rows:
+                values = np.array(rows)
+                # El tamaño de algunas series solo se conoce con el primer valor.
+                if name not in self._file:
+                    self._create(name, values.shape[1:])
                 dataset = self._file[name]
                 start = len(dataset)
                 dataset.resize(start + len(rows), axis=0)
-                dataset[start:] = np.array(rows)
+                dataset[start:] = values
                 rows.clear()
         self._file.flush()
 

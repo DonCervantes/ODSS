@@ -1,9 +1,9 @@
 """Temperatura del satélite."""
 
-import math
 from dataclasses import dataclass, field
 
 import numpy as np
+from numpy.typing import NDArray
 
 from odss.core.bus import Bus
 from odss.core.messages import (
@@ -14,48 +14,56 @@ from odss.core.messages import (
 )
 from odss.core.quaternion import quaternion_to_dcm
 from odss.core.scheduler import MessageTypes
-from odss.models.thermal import EarthRadiation, ThermalNode
+from odss.models.thermal import EarthRadiation, ThermalNetwork
+
+Array = NDArray[np.float64]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class _Sample:
-    """Calor externo en un instante [W], con el del Sol sin sombra."""
+    """Calor externo de cada nodo en un instante [W], con el del Sol sin sombra."""
 
     t: float
-    solar: float
-    earth: float
+    solar: Array
+    earth: Array
 
 
 @dataclass(slots=True)
 class ThermalSystem:
-    """Calcula la temperatura de un nodo.
+    """Calcula la temperatura de los nodos del satélite.
 
-    Recibe calor del Sol, del albedo y del infrarrojo de la Tierra, y del interior.
-    Radia al espacio. El calor de cada intervalo es el promedio de sus extremos. El
-    del Sol se calcula sin sombra y se multiplica por la fracción iluminada.
+    Cada nodo recibe calor del Sol, del albedo y del infrarrojo de la Tierra, de su
+    interior y de los nodos vecinos. Radia al espacio. El calor externo de cada
+    intervalo es el promedio de sus extremos. El del Sol se calcula sin sombra y se
+    multiplica por la fracción iluminada.
 
     Attributes
     ----------
-    node
-        Nodo térmico.
+    network
+        Nodos y conductancias.
     initial_temperature
-        Temperatura inicial [K].
+        Temperatura inicial de cada nodo [K].
     earth
         Radiación de la Tierra.
     name
         Nombre del subsistema.
     """
 
-    node: ThermalNode
-    initial_temperature: float
+    network: ThermalNetwork
+    initial_temperature: tuple[float, ...]
     earth: EarthRadiation
     name: str = "térmico"
-    _temperature: float = field(default=0.0, init=False, repr=False)
+    _temperature: Array = field(init=False, repr=False)
+    _internal: Array = field(init=False, repr=False)
     _previous: _Sample | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
-        if not 0.0 < self.initial_temperature < math.inf:
+        self._temperature = np.array(self.initial_temperature, dtype=np.float64)
+        if self._temperature.shape != (len(self.network.nodes),):
+            raise ValueError("Cada nodo térmico necesita una temperatura inicial")
+        if not (np.isfinite(self._temperature) & (self._temperature > 0.0)).all():
             raise ValueError("La temperatura inicial debe ser finita y positiva")
+        self._internal = np.array([node.internal_heat for node in self.network.nodes])
 
     def inputs(self) -> MessageTypes:
         """Consume la iluminación solar y los estados orbital y de actitud."""
@@ -70,21 +78,26 @@ class ThermalSystem:
 
     def reset(self, bus: Bus, rng: np.random.Generator) -> None:
         """Volver a la temperatura inicial."""
-        self._temperature = self.initial_temperature
+        self._temperature = np.array(self.initial_temperature, dtype=np.float64)
         self._previous = None
 
     def step(self, t: float, bus: Bus) -> None:
         """Integrar el intervalo que termina y publicar el estado actual."""
-        node, light = self.node, bus.latest(SolarIllumination)
+        light, nodes = bus.latest(SolarIllumination), self.network.nodes
+        to_sun = light.to_sun_body
         to_body = quaternion_to_dcm(bus.latest(AttitudeState).q)
         to_earth = -to_body @ bus.latest(OrbitState).r_eci
-        solar = node.absorbed(light.to_sun_body)
-        albedo, infrared = node.earth_heat(light.to_sun_body, to_earth, self.earth)
+        solar = np.array([node.absorbed(to_sun) for node in nodes])
+        albedo, infrared = np.array(
+            [node.earth_heat(to_sun, to_earth, self.earth) for node in nodes]
+        ).T
         now, before = _Sample(t, solar, albedo + infrared), self._previous
         if before is not None:
             heat = 0.5 * light.lit_fraction * (before.solar + now.solar)
-            heat += 0.5 * (before.earth + now.earth) + node.internal_heat
-            self._temperature = node.advance(self._temperature, heat, t - before.t)
+            heat = heat + 0.5 * (before.earth + now.earth) + self._internal
+            self._temperature = self.network.advance(
+                self._temperature, heat, t - before.t
+            )
         self._previous = now
         bus.publish(
             ThermalState(
@@ -93,7 +106,8 @@ class ThermalSystem:
                 q_solar=light.lit * solar,
                 q_albedo=albedo,
                 q_infrared=infrared,
-                q_internal=node.internal_heat,
-                q_radiated=node.radiated(self._temperature),
+                q_internal=self._internal,
+                q_conducted=self.network.conducted(self._temperature),
+                q_radiated=self.network.radiated(self._temperature),
             )
         )
