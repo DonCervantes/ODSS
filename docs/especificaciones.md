@@ -51,6 +51,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 | D-18 | Escenarios en TOML, con kilómetros y grados | Cerrada | Python 3.11 lo lee sin dependencias. Cada campo lleva su unidad en el nombre. |
 | D-19 | Resultados en HDF5 | Cerrada | Un solo archivo guarda series, configuración y versiones, y se abre desde otras herramientas. |
 | D-20 | Efemérides del Sol y la Luna con ERFA, sin SPICE | Cerrada | Difieren de DE441 en menos de 10 km, lo que basta para la presión solar y el tercer cuerpo, y no requieren archivos externos. |
+| D-21 | Objetivo de frenado: menos de 0,5 °/s en 2 órbitas, desde 10 °/s | Cerrada | En simulación basta con 1 órbita, y con 1,2 desde 30 °/s. Falta confirmarlo con el asesor. |
 
 ### 0.3 Cambios
 
@@ -66,6 +67,8 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-3.6: Basilisk se usa como referencia externa, con un generador en `tools/`, en lugar de un adaptador dentro del paquete. Se añaden el paso recomendado de RK4 con rotación (sección 4.3) y los resultados (sección 7).
+- D-21: el tiempo objetivo de VAL-ACT-01 es de 2 órbitas.
 - T-3.5: la sección 6.4 incluye el límite del intervalo de control y los tiempos de frenado medidos.
 - T-3.3 y T-3.4: el dipolo está inclinado y gira con la Tierra. Usa IGRF-14, época 2025, en lugar de IGRF-13, época 2020, porque los datos de orientación terrestre incluidos son de 2024 y 2025.
 - T-3.1 y T-3.2: el cuaternión se normaliza al publicarlo. Se rechazan las inercias físicamente imposibles.
@@ -182,7 +185,7 @@ El simulador se organiza en cinco capas:
 4. **Subsistemas:** actitud y control, energía, térmico y comunicaciones.
 5. **Salida y validación:** almacenamiento de resultados, gráficas, comparadores contra referencias y reportes.
 
-Además hay dos adaptadores externos: uno hacia Basilisk y otro hacia Orekit, para validación.
+Basilisk y Orekit se usan solo para validación, desde los generadores de referencias de `tools/`. No son dependencias del simulador.
 
 ### 3.7 Análisis de compromisos (trade study)
 
@@ -243,7 +246,6 @@ src/odss/
 │   ├── thermal.py     # Nodos térmicos
 │   └── comms.py       # Balance de enlace y visibilidad
 ├── adapters/
-│   ├── basilisk_adapter.py
 │   └── orekit_adapter.py
 ├── io/
 │   ├── results.py     # Resultados en HDF5
@@ -309,6 +311,17 @@ Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo d
 | RK4 | 10 s | 0.5 m en 24 h | 0.4 s |
 
 Los tiempos son de una computadora de desarrollo, no la medición formal de BM-01. Se recomienda RK4 con intervalos de 1 s o menos, y DOP853 en los demás casos.
+
+**Paso de RK4 con rotación.** La actitud exige pasos más cortos que la órbita. En la rotación libre de un 3U a 10 °/s, frente a Basilisk y durante una órbita:
+
+| Paso de RK4 | Error máximo de actitud |
+|---|---|
+| 2 s | 2,5° |
+| 1 s | 0,094° |
+| 0,5 s | 0,004° |
+| 0,25 s | 0,0002° |
+
+Se recomienda que el satélite gire como máximo 5° por paso. DOP853 ajusta el paso solo.
 
 ### 4.4 Parámetros de referencia
 
@@ -801,13 +814,24 @@ $$
 | VAL-ORB-02 | Órbita con J2 | SGP4 | Precesión del nodo | Diferencia dentro de la incertidumbre de SGP4 |
 | VAL-ORB-03 | Sombra cilíndrica | Cálculo manual | Duración de sombra | < 1 s por pase |
 | VAL-ORB-04 | Sombra cilíndrica frente a cónica | GMAT (umbra y penumbra) | Diferencia por cruce | Se reporta, sin límite. Estimado: 4 a 5 s para ángulos beta de 0 a 30°, y más de 10 s a 60° |
-| VAL-ACT-01 | Detumbling con B-dot | Basilisk | Velocidad angular final | Menor a 0,5 °/s en el tiempo objetivo |
+| VAL-ACT-01 | Detumbling con B-dot | Basilisk | Velocidad angular final | Menor a 0,5 °/s al cabo de 2 órbitas (D-21) |
 | VAL-ACT-02 | Actitud en caso equivalente | Basilisk | Error de actitud | < 0,1° en una órbita (meta) |
 | VAL-EPS-01 | Potencia generada en una órbita | Cálculo manual | Energía generada | Error menor a 1 % |
 | VAL-THM-01 | Nodo térmico único | Solución analítica | Temperatura de equilibrio | Error menor a 1 K |
 | VAL-COM-01 | Pérdida en espacio libre | Fórmula cerrada | Diferencia en dB | Menor a 0,01 dB |
 | VAL-COM-02 | Visibilidad de una estación | Orekit o GMAT | Inicio y fin del pase | Menor a 1 s |
 | BM-01 | Rendimiento: una órbita a 400 km | Medición propia | Tiempo de cómputo | < 10 s (meta) |
+
+**Resultados frente a Basilisk 2.13.0.** Mismo 3U, a 400 km y 51,6°, sin J2, desde 10 °/s. Basilisk calcula por su cuenta la órbita, la rotación, el campo dipolar y el par:
+
+| Caso | Duración | Diferencia máxima de actitud |
+|---|---|---|
+| Rotación libre | 1 órbita | menos de $10^{-5}$ grados |
+| Momento magnético constante | 1 órbita | 0,0006° |
+| Frenado con B-dot (VAL-ACT-02) | 1 órbita | 0,017° |
+| Frenado con B-dot | 2 órbitas | 0,066° |
+
+En VAL-ACT-01, los dos simuladores terminan a 0,122 °/s. En estos casos ambos usan el mismo modelo de campo, así que la comparación valida la implementación, no la aproximación del dipolo.
 
 **Reporte de validación:** cada caso produce un reporte con modelo, supuestos, configuración, métricas, gráficas y resultado, con el número de ejecución y la semilla usada.
 
@@ -1001,12 +1025,12 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 **T-3.5 Control B-dot**
 
 - Descripción: sección 6.4, con estimación de la derivada del campo.
-- Criterios de aceptación: VAL-ACT-01 con velocidad angular final bajo el criterio propuesto, y convergencia a la ley continua al reducir el intervalo. La comparación con Basilisk se hace en T-3.6.
+- Criterios de aceptación: VAL-ACT-01 con velocidad angular final bajo el criterio propuesto, y convergencia a la ley continua al reducir el intervalo.
 - Dependencias: T-3.4.
 
 **T-3.6 Integración con Basilisk**
 
-- Descripción: adaptador que comparte el estado y los comandos con Basilisk en un escenario equivalente.
+- Descripción: `tools/generate_basilisk_attitude.py` simula en Basilisk un escenario equivalente y guarda la referencia que usan las pruebas, igual que se hace con Orekit. Basilisk no es una dependencia de ODSS.
 - Criterios de aceptación: mismo escenario en ambos simuladores; diferencia de actitud calculada con la fórmula de la sección 6.8.
 - Dependencias: T-3.5.
 

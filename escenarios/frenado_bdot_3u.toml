@@ -28,4 +28,4 @@ momento_max_a_m2 = 0.2         # Límite del vector completo, no de cada eje.
 
 [integrador]
 tipo = "rk4"
-paso_s = 1
+paso_s = 0.5                   # Con 1 s, el giro inicial de 10 grados/s pierde precisión.
