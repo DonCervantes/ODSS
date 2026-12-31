@@ -66,6 +66,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-3.5: la sección 6.4 incluye el límite del intervalo de control y los tiempos de frenado medidos.
 - T-3.3 y T-3.4: el dipolo está inclinado y gira con la Tierra. Usa IGRF-14, época 2025, en lugar de IGRF-13, época 2020, porque los datos de orientación terrestre incluidos son de 2024 y 2025.
 - T-3.1 y T-3.2: el cuaternión se normaliza al publicarlo. Se rechazan las inercias físicamente imposibles.
 - Rendimiento: con intervalos de control de 1 s se recomienda RK4 (sección 4.3).
@@ -643,7 +644,23 @@ $$
 \mathbf{m}_{cmd} \leftarrow \mathbf{m}_{cmd}\cdot\min\left(1,\frac{m_{max}}{\|\mathbf{m}_{cmd}\|}\right)
 $$
 
-La derivada $\dot{\mathbf{B}}_{body}$ se aproxima con diferencias finitas entre pasos de control, o se obtiene como el cambio del campo en el marco del cuerpo, $\dot{\mathbf{B}}_{body} = \dot{\mathbf{B}}_{ECI}$ rotado por $[BN]$, más el término de rotación $-\boldsymbol{\omega}\times\mathbf{B}_{body}$.
+La derivada $\dot{\mathbf{B}}_{body}$ se aproxima con la diferencia entre los campos de dos pasos de control. Equivale al cambio del campo en ECI, rotado por $[BN]$, más el término de rotación $-\boldsymbol{\omega}\times\mathbf{B}_{body}$.
+
+**Límite del intervalo de control.** La derivada va medio intervalo por detrás y el momento se mantiene otro intervalo, así que el control actúa con un retraso total de $\omega\,\Delta t$. Si pasa de 90°, el par acelera el satélite. En simulación, con $\Delta t = 10$ s, B-dot frena un giro de 8 °/s y acelera uno de 9 °/s. Los escenarios exigen que el giro inicial no pase de 45° por intervalo.
+
+**Tiempo de frenado.** Resultados con un 3U ($\mathbf{J}$ = 0,041, 0,042 y 0,0067 kg·m²), a 400 km, con $m_{max}$ = 0,2 A·m², intervalos de 1 o 2 s, magnetómetro ideal y campo dipolar. El tiempo es el que tarda en quedar por debajo de 0,5 °/s:
+
+| Inclinación | Giro inicial | $k_B$ [A·m²·s/T] | Órbitas |
+|---|---|---|---|
+| 0° | 10 °/s | $5 \times 10^4$ | 0,71 |
+| 28,5° | 10 °/s | $5 \times 10^4$ | 0,98 |
+| 51,6° | 10 °/s | $5 \times 10^4$ | 0,66 |
+| 97,4° | 10 °/s | $5 \times 10^4$ | 0,30 |
+| 51,6° | 30 °/s | $5 \times 10^4$ | 1,21 |
+| 51,6° | 10 °/s | $3 \times 10^4$ | 1,09 |
+| 51,6° | 10 °/s | $1 \times 10^4$ | más de 3 |
+
+El giro no llega a cero: queda entre 0,03 y 0,2 °/s, porque el satélite sigue al campo a lo largo de la órbita.
 
 ### 6.5 Energía
 
@@ -984,7 +1001,7 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 **T-3.5 Control B-dot**
 
 - Descripción: sección 6.4, con estimación de la derivada del campo.
-- Criterios de aceptación: VAL-ACT-01 con velocidad angular final bajo el criterio propuesto.
+- Criterios de aceptación: VAL-ACT-01 con velocidad angular final bajo el criterio propuesto, y convergencia a la ley continua al reducir el intervalo. La comparación con Basilisk se hace en T-3.6.
 - Dependencias: T-3.4.
 
 **T-3.6 Integración con Basilisk**

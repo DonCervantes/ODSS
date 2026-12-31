@@ -1,0 +1,31 @@
+# Escenario de ejemplo: el control B-dot frena un CubeSat 3U después del despliegue.
+# Los campos comunes se explican en heliosincrona_500km.toml y giro_libre_3u.toml.
+
+version = 1
+
+[simulacion]
+inicio = 2025-03-01T00:00:00Z
+duracion_s = 11100             # Dos órbitas.
+intervalo_s = 1                # También es el periodo del control.
+salida_s = 10
+
+[orbita]
+altitud_km = 400
+inclinacion_deg = 51.6
+
+[satelite]
+inercia_kg_m2 = [0.041, 0.042, 0.0067]
+
+[actitud]
+velocidad_angular_deg_s = [4.0, 8.0, 4.5]
+
+[control]                      # Con esta sección se activa el actuador magnético.
+tipo = "bdot"
+# Con más ganancia frena antes, hasta que el actuador se satura. Para este satélite
+# van bien de 3e4 a 1e5.
+ganancia_a_m2_s_t = 5e4
+momento_max_a_m2 = 0.2         # Límite del vector completo, no de cada eje.
+
+[integrador]
+tipo = "rk4"
+paso_s = 1
