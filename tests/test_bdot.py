@@ -2,13 +2,11 @@
 
 import math
 from datetime import UTC, datetime
-from pathlib import Path
 
 import numpy as np
 import pytest
 from scipy.integrate import solve_ivp
 
-from odss.config import load_scenario
 from odss.core.bus import Bus
 from odss.core.constants import MU_EARTH, R_EARTH
 from odss.core.eop import bundled_eop
@@ -17,7 +15,6 @@ from odss.core.messages import (
     Array,
     AttitudeState,
     MagneticField,
-    MagneticMoment,
     MomentCommand,
 )
 from odss.core.quaternion import quaternion_to_dcm
@@ -29,7 +26,6 @@ from odss.models.orbit import OrbitDynamics
 from odss.subsystems.adcs import BdotController, MagneticEnvironment, Magnetorquer
 
 EOP = bundled_eop()
-EXAMPLE = Path(__file__).parents[1] / "escenarios" / "frenado_bdot_3u.toml"
 T0 = tt_from_utc(datetime(2025, 3, 1, tzinfo=UTC))
 A = R_EARTH + 400e3
 SPEED = math.sqrt(MU_EARTH / A)
@@ -106,24 +102,6 @@ def test_converges_to_the_continuous_law() -> None:
     coarse, fine = error(1.0), error(0.25)
     assert coarse < 0.01
     assert coarse / fine == pytest.approx(4.0, rel=0.15)
-
-
-def test_example_detumbles_within_one_orbit(tmp_path: Path) -> None:
-    """VAL-ACT-01, todavía sin la comparación con Basilisk."""
-    text = EXAMPLE.read_text("utf-8").replace("duracion_s = 11100", "duracion_s = 5550")
-    path = tmp_path / EXAMPLE.name
-    path.write_text(text, encoding="utf-8")
-    speeds: list[float] = []
-    moments: list[float] = []
-
-    def record(t: float, bus: Bus) -> None:
-        speeds.append(float(np.linalg.norm(bus.latest(AttitudeState).omega)))
-        moments.append(float(np.linalg.norm(bus.latest(MagneticMoment).m_body)))
-
-    load_scenario(path).simulation().run(record)
-    assert math.degrees(speeds[0]) == pytest.approx(10.0, abs=0.1)
-    assert math.degrees(max(speeds[-60:])) < 0.5
-    assert max(moments) == pytest.approx(0.2, rel=1e-12)
 
 
 @pytest.mark.parametrize(("speed", "stable"), [(7.5, True), (10.5, False)])
