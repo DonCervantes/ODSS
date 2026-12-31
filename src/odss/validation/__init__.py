@@ -1,1 +1,1 @@
-"""Comparación de los resultados con referencias externas."""
+"""Casos de referencia, métricas y comparadores."""
