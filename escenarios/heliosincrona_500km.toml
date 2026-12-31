@@ -34,6 +34,7 @@ area_arrastre_m2 = 0.039       # Área media de un 3U que gira al azar: superfic
 coeficiente_arrastre = 2.2     # Opcional.
 area_solar_m2 = 0.039          # Área media, igual que la de arrastre.
 coeficiente_radiacion = 1.5    # Opcional. 1 absorbe toda la luz; 2 la refleja.
+# inercia_kg_m2 = [0.041, 0.042, 0.0067]  # Solo con [actitud]: ver giro_libre_3u.toml.
 
 # Opcional, solo con arrastre: una sola capa exponencial en lugar de la tabla de
 # Vallado. Sirve para probar otra actividad solar.

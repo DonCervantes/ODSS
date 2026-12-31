@@ -66,6 +66,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-3.1 y T-3.2: el cuaternión se normaliza al publicarlo. Se rechazan las inercias físicamente imposibles.
 - Rendimiento: con intervalos de control de 1 s se recomienda RK4 (sección 4.3).
 - T-2.7 a T-2.9: la presión solar usa la fracción iluminada de cada intervalo, no un salto.
 - T-2.6: efemérides con ERFA (D-20); ya no se prevé usar SPICE.
@@ -331,7 +332,7 @@ Los tiempos son de una computadora de desarrollo, no la medición formal de BM-0
 
 **Área efectiva.** En v1, el arrastre y la SRP usan un área constante configurable (D-12).
 
-**Actitud.** El estado se integra como cuaterniones y velocidad angular. El par total es la suma del par magnético y de los pares externos configurados. Se normaliza el cuaternión en cada paso.
+**Actitud.** El estado se integra como cuaterniones y velocidad angular. El par total es la suma del par magnético y de los pares externos configurados. El cuaternión se normaliza al publicarlo.
 
 **Energía.** La potencia generada es la suma de las superficies solares iluminadas. La batería se integra con límites de carga y descarga.
 
@@ -597,7 +598,7 @@ $$
 
 donde $[\boldsymbol{\omega}\times]$ es la matriz antisimétrica de $\boldsymbol{\omega}$.
 
-Normalización en cada paso:
+Normalización al publicar cada estado. No se modifica el estado integrado: la ecuación es lineal en $\mathbf{q}$, así que su norma no cambia la rotación que representa:
 
 $$
 \mathbf{q} \leftarrow \frac{\mathbf{q}}{\|\mathbf{q}\|}
@@ -958,7 +959,7 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 **T-3.2 Dinámica de Euler**
 
 - Descripción: ecuación de Euler con inercia configurable.
-- Criterios de aceptación: rotación libre con inercia diagonal reproduce la solución conocida (REQ-ACT-001).
+- Criterios de aceptación: la rotación libre reproduce las soluciones exactas de un cuerpo simétrico y de uno con tres momentos distintos (REQ-ACT-001), con un error de actitud menor a $10^{-4}$ grados en una órbita.
 - Dependencias: T-3.1, T-1.5.
 
 **T-3.3 Campo magnético dipolar**
