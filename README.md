@@ -38,6 +38,15 @@ results = load_results(Path("heliosincrona.h5"))
 print(results.t[-1], results.series["OrbitState/r_eci"][-1])
 ```
 
+Si el escenario incluye la energía, `energy_report` resume cada órbita, como en [este ejemplo](docs/validacion/energia.md):
+
+```python
+from odss.io.energy_report import energy_report
+from odss.io.reports import write_report
+
+write_report(energy_report(results), Path("energia.md"))
+```
+
 El archivo HDF5 guarda también el escenario y las versiones usadas, para poder repetir la simulación.
 
 ## Documentación

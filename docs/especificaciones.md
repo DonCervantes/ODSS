@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-4.4: reporte de energía por órbita. Las órbitas se cuentan desde la posición inicial, por el ángulo recorrido.
 - T-4.1 a T-4.3: la irradiancia depende de la distancia al Sol. Se añaden el modo de operación, los términos del balance y los límites del modelo de energía (secciones 4.2, 4.5 y 6.5).
 - T-3.7: reporte de validación de actitud, con las métricas de T-7.4 y un generador que servirá para los demás casos (T-7.5). Se añade Matplotlib como dependencia.
 - T-3.6: Basilisk se usa como referencia externa, con un generador en `tools/`, en lugar de un adaptador dentro del paquete. Se añade el paso recomendado de RK4 con rotación (sección 4.3).
@@ -252,7 +253,8 @@ src/odss/
 │   └── orekit_adapter.py
 ├── io/
 │   ├── results.py     # Resultados en HDF5
-│   └── reports.py     # Gráficas y reportes
+│   ├── reports.py     # Gráficas y reportes
+│   └── energy_report.py   # Energía por órbita
 ├── validation/
 │   ├── attitude.py    # Casos de actitud frente a Basilisk
 │   ├── metrics.py     # RMS, máximo, percentiles
@@ -829,7 +831,7 @@ $$
 | VAL-COM-02 | Visibilidad de una estación | Orekit o GMAT | Inicio y fin del pase | Menor a 1 s |
 | BM-01 | Rendimiento: una órbita a 400 km | Medición propia | Tiempo de cómputo | < 10 s (meta) |
 
-**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`. En VAL-EPS-01, la energía de una órbita difiere del cálculo manual en 0,01 %, con ángulos beta de 0, 40 y 80 grados.
+**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`. En VAL-EPS-01, la energía de una órbita difiere del cálculo manual en 0,01 %, con ángulos beta de 0, 40 y 80 grados. El [reporte de energía](validacion/energia.md) resume cada órbita del escenario de ejemplo y comprueba REQ-EPS-002.
 
 **Reporte de validación:** cada caso produce un reporte con modelo, supuestos, configuración, métricas, gráficas y resultado, con el número de ejecución y la semilla usada. El número de ejecución es una huella de la configuración y las versiones, así que dos ejecuciones iguales tienen el mismo.
 

@@ -1,10 +1,9 @@
 """Validación de la actitud frente a Basilisk (VAL-ACT-01 y VAL-ACT-02)."""
 
-import hashlib
 import json
 import math
 import platform
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -25,7 +24,9 @@ from odss.io.reports import (
     Report,
     Series,
     Table,
+    fingerprint,
     format_number,
+    format_values,
 )
 from odss.models.attitude import SpacecraftDynamics
 from odss.models.orbit import OrbitDynamics
@@ -189,24 +190,24 @@ def attitude_report(
             "Los errores se miden cada 60 s.",
         ],
         configuration={
-            "Escenario (SHA-256)": _digest(scenario.source),
+            "Escenario (SHA-256)": fingerprint(scenario.source),
             "Referencia": source,
-            "Referencia (SHA-256)": _digest(reference.read_text("utf-8")),
+            "Referencia (SHA-256)": fingerprint(reference.read_text("utf-8")),
             "Orientación terrestre (SHA-256)": f"`{scenario.dynamics.eop.sha256[:16]}`",
             "Inicio": scenario.start.isoformat(),
             "Altitud": f"{(scenario.elements.a - R_EARTH) / 1e3:.0f} km",
             "Inclinación": f"{math.degrees(scenario.elements.i):.1f}°".replace(
                 ".", ","
             ),
-            "Inercia, por filas": _vector(
+            "Inercia, por filas": format_values(
                 np.ravel(scenario.attitude.body.inertia), "kg·m²"
             ),
-            "Velocidad angular inicial": _vector(
+            "Velocidad angular inicial": format_values(
                 np.degrees(scenario.attitude.omega), "°/s"
             ),
             "Ganancia de B-dot": f"{scenario.control.gain:g} A·m²·s/T",
-            "Momento máximo": _vector([scenario.control.max_moment], "A·m²"),
-            "Momento constante": _vector(data["constant_moment"], "A·m²"),
+            "Momento máximo": format_values([scenario.control.max_moment], "A·m²"),
+            "Momento constante": format_values(data["constant_moment"], "A·m²"),
             "Intervalo de control": f"{scenario.step:g} s",
             "Integrador del frenado": f"`{scenario.integrator}`",
             "Semilla": f"{scenario.seed} (no interviene ningún proceso aleatorio)",
@@ -234,6 +235,7 @@ def attitude_report(
                     ),
                 ],
                 limit=("Límite en 1 órbita", ATTITUDE_LIMIT),
+                log=True,
             ),
             Chart(
                 name="actitud_frenado",
@@ -250,18 +252,10 @@ def attitude_report(
                     ),
                 ],
                 limit=("Límite tras 2 órbitas", SPEED_LIMIT),
+                log=True,
             ),
         ],
     )
-
-
-def _digest(text: str) -> str:
-    return f"`{hashlib.sha256(text.encode()).hexdigest()[:16]}`"
-
-
-def _vector(values: Iterable[float], unit: str) -> str:
-    # Con punto y coma, porque la coma separa los decimales.
-    return "; ".join(f"{value:.4g}".replace(".", ",") for value in values) + f" {unit}"
 
 
 def _compare(
