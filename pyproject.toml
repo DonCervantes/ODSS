@@ -11,7 +11,10 @@ requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{ name = "Daniel Adrián Elías Cruz Cervantes" }]
-dependencies = []
+dependencies = [
+    "numpy>=2.0",
+    "pyerfa>=2.0.1.5",
+]
 
 [dependency-groups]
 dev = ["mypy", "pytest", "pytest-cov", "ruff"]
@@ -52,3 +55,7 @@ convention = "numpy"
 python_version = "3.11"
 strict = true
 files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = "erfa.*"
+ignore_missing_imports = true
