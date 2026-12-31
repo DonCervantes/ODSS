@@ -281,3 +281,19 @@ class ThermalState(Message):
     q_internal: Array = field(metadata={"shape": (None,), "unit": "W"})
     q_conducted: Array = field(metadata={"shape": (None,), "unit": "W"})
     q_radiated: Array = field(metadata={"shape": (None,), "unit": "W"})
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class StationView(Message):
+    """Geometría del satélite desde cada estación terrena.
+
+    Attributes
+    ----------
+    elevation
+        Elevación geométrica sobre el horizonte [rad]. Es negativa si está oculto.
+    distance
+        Distancia en línea recta [m].
+    """
+
+    elevation: Array = field(metadata={"shape": (None,), "unit": "rad"})
+    distance: Array = field(metadata={"shape": (None,), "unit": "m"})

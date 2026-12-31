@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-6.1 y T-6.4: estaciones terrenas y sus pases (sección 6.7). Las estaciones se definen en el escenario, no en un archivo aparte, para que los resultados guarden todo lo necesario para repetirlos.
 - T-5.4: límites de temperatura por nodo y reporte de violaciones (sección 6.6). La detección se hace sobre los resultados guardados.
 - T-5.2: red de nodos térmicos unidos por conductancias. Los mensajes admiten arreglos de tamaño variable.
 - T-5.3, antes que T-5.2: albedo e infrarrojo terrestre con promedios globales. El albedo depende del ángulo del Sol sobre el punto subsatelital (sección 6.6); sin él, habría albedo de noche.
@@ -247,6 +248,7 @@ src/odss/
 │   ├── illumination.py    # Luz solar sobre superficies planas
 │   ├── power.py       # Paneles solares y batería
 │   ├── thermal.py     # Balance térmico
+│   ├── visibility.py  # Estaciones terrenas y sus pases
 │   ├── magnetic.py    # Campo magnético (dipolo, luego IGRF)
 │   └── ephemeris.py   # Posición del Sol y la Luna
 ├── subsystems/
@@ -260,6 +262,7 @@ src/odss/
 │   └── orekit_adapter.py
 ├── io/
 │   ├── results.py     # Resultados en HDF5
+│   ├── passes.py      # Pases sobre cada estación
 │   ├── reports.py     # Gráficas y reportes
 │   ├── energy_report.py   # Energía por órbita
 │   └── thermal_report.py  # Temperaturas y violaciones de sus límites
@@ -302,6 +305,7 @@ Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo d
 | `EnergyBalance` | `t`, `generated`, `consumed`, `lost`, `discarded`, `deficit`, acumulados | Energía |
 | `SolarIllumination` | `t`, `to_sun_body[3]`, `lit`, `lit_fraction` | Iluminación solar |
 | `ThermalState` | `t`, `temperature[n]`, `q_solar[n]`, `q_albedo[n]`, `q_infrared[n]`, `q_internal[n]`, `q_conducted[n]`, `q_radiated[n]` | Térmico |
+| `StationView` | `t`, `elevation[n]`, `distance[n]` | Comunicaciones |
 | `LinkBudget` | `t`, `elevation`, `range`, `C_N0`, `Eb_N0` | Comunicaciones |
 
 ### 4.3 Convenciones numéricas
@@ -375,7 +379,7 @@ Se recomienda que el satélite gire como máximo 5° por paso. DOP853 ajusta el 
 
 **Térmico.** Cada nodo es una masa concentrada con capacidad térmica, conductancias a otros nodos e intercambio radiativo con el entorno.
 
-**Comunicaciones.** Cada pase se calcula con la elevación del satélite sobre el horizonte de la estación y con la distancia geométrica.
+**Comunicaciones.** Cada pase se calcula con la elevación del satélite sobre el horizonte de la estación y con la distancia geométrica. No se incluye la refracción de la atmósfera.
 
 ### 4.6 Plan de verificación de módulos
 
@@ -812,6 +816,14 @@ $$
 
 donde $R_b$ es la tasa de bits. Visibilidad: el pase es válido cuando $\varepsilon \ge \varepsilon_{min}$.
 
+La expresión de $d$ supone una Tierra esférica y sirve para comprobar el cálculo. ODSS usa la posición de la estación sobre el elipsoide WGS84, $\mathbf{r}_e$, y su vertical, $\hat{\mathbf{u}}$:
+
+$$
+\mathbf{d} = \mathbf{r}_{ECEF} - \mathbf{r}_e, \qquad \sin\varepsilon = \frac{\mathbf{d}\cdot\hat{\mathbf{u}}}{\|\mathbf{d}\|}
+$$
+
+Los pases se buscan en los resultados guardados. Entre dos salidas, la órbita se interpola con un polinomio cúbico que respeta la posición y la velocidad de ambas, así que también se encuentran los pases que caen entre ellas. El tiempo entre salidas no puede superar 120 s: el error es entonces menor a 0,01 s en los pases de referencia, pero con 300 s llega a 0,5 s en un pase rasante.
+
 ### 6.8 Métricas de validación
 
 Error de posición en el instante $k$:
@@ -850,7 +862,7 @@ $$
 | VAL-COM-02 | Visibilidad de una estación | Orekit o GMAT | Inicio y fin del pase | Menor a 1 s |
 | BM-01 | Rendimiento: una órbita a 400 km | Medición propia | Tiempo de cómputo | < 10 s (meta) |
 
-**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`. En VAL-EPS-01, la energía de una órbita difiere del cálculo manual en 0,01 %, con ángulos beta de 0, 40 y 80 grados. El [reporte de energía](validacion/energia.md) resume cada órbita del escenario de ejemplo y comprueba REQ-EPS-002. En VAL-THM-01, la temperatura de equilibrio difiere de la analítica en 0,05 K como máximo. El factor de vista coincide con su integral numérica. En una placa que apunta a la Tierra, el efecto del albedo coincide con una solución independiente a menos de 1 %. El transitorio de una red de tres nodos coincide con SciPy a 0,001 K. El [reporte de temperatura](validacion/temperatura.md) comprueba REQ-THM-002 en el escenario de ejemplo: con sus valores supuestos, la batería baja de 0 °C y el reporte lo señala.
+**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`. En VAL-EPS-01, la energía de una órbita difiere del cálculo manual en 0,01 %, con ángulos beta de 0, 40 y 80 grados. El [reporte de energía](validacion/energia.md) resume cada órbita del escenario de ejemplo y comprueba REQ-EPS-002. En VAL-THM-01, la temperatura de equilibrio difiere de la analítica en 0,05 K como máximo. El factor de vista coincide con su integral numérica. En una placa que apunta a la Tierra, el efecto del albedo coincide con una solución independiente a menos de 1 %. El transitorio de una red de tres nodos coincide con SciPy a 0,001 K. El [reporte de temperatura](validacion/temperatura.md) comprueba REQ-THM-002 en el escenario de ejemplo: con sus valores supuestos, la batería baja de 0 °C y el reporte lo señala. En VAL-COM-02, el inicio y el fin de 49 pases en 24 horas, sobre tres estaciones y con tres órbitas, difieren de los de Orekit en 0,001 s como máximo con salidas cada 60 s. Ambos programas usan solo J2.
 
 **Reporte de validación:** cada caso produce un reporte con modelo, supuestos, configuración, métricas, gráficas y resultado, con el número de ejecución y la semilla usada. El número de ejecución es una huella de la configuración y las versiones, así que dos ejecuciones iguales tienen el mismo.
 

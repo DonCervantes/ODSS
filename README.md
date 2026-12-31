@@ -23,7 +23,7 @@ uv run pytest
 
 ## Escenarios
 
-Una simulación se describe en un archivo TOML. El [ejemplo](escenarios/heliosincrona_500km.toml) explica cada campo, [otro](escenarios/giro_libre_3u.toml) añade la rotación del satélite, [un tercero](escenarios/frenado_bdot_3u.toml), el control B-dot, [otro más](escenarios/energia_3u.toml), la energía, y [el último](escenarios/termico_3u.toml), la temperatura.
+Una simulación se describe en un archivo TOML. El [ejemplo](escenarios/heliosincrona_500km.toml) explica cada campo, [otro](escenarios/giro_libre_3u.toml) añade la rotación del satélite, [un tercero](escenarios/frenado_bdot_3u.toml), el control B-dot, [otro más](escenarios/energia_3u.toml), la energía, [el siguiente](escenarios/termico_3u.toml), la temperatura, y [el último](escenarios/pases_cu.toml), las estaciones terrenas.
 
 ```python
 from pathlib import Path
@@ -48,6 +48,15 @@ write_report(energy_report(results), Path("energia.md"))
 ```
 
 Si incluye la temperatura, `thermal_report`, del módulo `odss.io.thermal_report`, señala cuándo sale cada nodo de sus límites, como en [este otro](docs/validacion/temperatura.md).
+
+Si incluye estaciones terrenas, `passes_by_station` busca los pases sobre cada una, con los tiempos en segundos y los ángulos en radianes:
+
+```python
+from odss.io.passes import passes_by_station
+
+for name, passes in passes_by_station(results).items():
+    print(name, [(item.start, item.end, item.max_elevation) for item in passes])
+```
 
 El archivo HDF5 guarda también el escenario y las versiones usadas, para poder repetir la simulación.
 

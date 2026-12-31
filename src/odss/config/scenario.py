@@ -37,11 +37,13 @@ from odss.models.thermal import (
     ThermalNode,
     ThermalSurface,
 )
+from odss.models.visibility import MAX_SPACING, GroundStation
 from odss.subsystems.adcs import (
     BdotController,
     MagneticEnvironment,
     Magnetorquer,
 )
+from odss.subsystems.comms import GroundStations
 from odss.subsystems.eps import PowerSystem
 from odss.subsystems.orbit_products import OrbitProducts
 from odss.subsystems.solar import SolarEnvironment
@@ -182,6 +184,8 @@ class Scenario:
         Sistema de energía, o ``None`` para no simularlo.
     thermal
         Modelo térmico, o ``None`` para no simularlo.
+    stations
+        Estaciones terrenas. Puede no haber ninguna.
     integrator
         Integrador configurado.
     source
@@ -199,6 +203,7 @@ class Scenario:
     control: BdotControl | None
     power: PowerConfiguration | None
     thermal: ThermalConfiguration | None
+    stations: tuple[GroundStation, ...]
     integrator: Integrator
     source: str
 
@@ -216,6 +221,8 @@ class Scenario:
         if self.control is not None:
             subsystems.append(BdotController(self.control.gain))
             subsystems.append(Magnetorquer(self.control.max_moment))
+        if self.stations:
+            subsystems.append(GroundStations(self.stations))
         t0 = tt_from_utc(self.start)
         events: list[Message] = []
         if self.power is not None or self.thermal is not None:
@@ -313,6 +320,12 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
     thermal = None
     if "termico" in root:
         thermal = _parse_thermal(root.table("termico"), step, attitude)
+    stations = _parse_stations(root.tables("estaciones", optional=True))
+    if stations and output_step > MAX_SPACING:
+        raise ScenarioError(
+            f"simulacion.salida_s = {output_step:g} debe ser menor o igual a "
+            f"{MAX_SPACING:g} para calcular los pases sobre las estaciones"
+        )
     integrator = _parse_integrator(
         root.table("integrador", optional=True), step, attitude
     )
@@ -329,6 +342,7 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
         control=control,
         power=power,
         thermal=thermal,
+        stations=stations,
         integrator=integrator,
         source=source,
     )
@@ -574,6 +588,25 @@ def _parse_normal(table: "_Table") -> tuple[float, float, float]:
     if norm == 0.0:
         raise ScenarioError(f"{table.name}.normal no puede ser el vector nulo")
     return x / norm, y / norm, z / norm
+
+
+def _parse_stations(tables: list["_Table"]) -> tuple[GroundStation, ...]:
+    stations: list[GroundStation] = []
+    for table in tables:
+        name = table.text("nombre")
+        if name in (station.name for station in stations):
+            raise ScenarioError(f"{table.name}.nombre = {name!r} está repetido")
+        stations.append(
+            GroundStation.from_degrees(
+                name,
+                latitude=table.number("latitud_deg", low=-90.0, high=90.0),
+                longitude=table.number("longitud_deg", low=-180.0, high=180.0),
+                height=table.number("altura_m", low=-500.0, high=9000.0),
+                min_elevation=table.number("elevacion_minima_deg", low=0.0, below=90.0),
+            )
+        )
+        table.finish()
+    return tuple(stations)
 
 
 def _parse_atmosphere(root: "_Table") -> ExponentialAtmosphere:
