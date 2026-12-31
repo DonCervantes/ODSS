@@ -9,7 +9,11 @@ import numpy as np
 import pytest
 
 from odss.core.eop import EopValues, bundled_eop
-from odss.core.frames import gcrf_to_itrf_matrix
+from odss.core.frames import (
+    gcrf_to_itrf_matrix,
+    gcrf_to_itrf_state,
+    itrf_to_gcrf_state,
+)
 from odss.core.time import tt_from_utc
 
 ARCSEC = math.pi / 648000
@@ -44,3 +48,39 @@ def test_matches_orekit(case: dict[str, object]) -> None:
     matrix = gcrf_to_itrf_matrix(t, bundled_eop().at(t))
     np.testing.assert_allclose(matrix, np.array(case["matrix"]), rtol=0, atol=3e-10)
     np.testing.assert_allclose(matrix @ matrix.T, np.eye(3), rtol=0, atol=1e-14)
+
+
+R_GCRF = np.array([4.2e6, -3.1e6, 4.4e6])
+V_GCRF = np.array([4.9e3, 5.7e3, -0.7e3])
+T = tt_from_utc(datetime(2025, 3, 1, 6, tzinfo=UTC))
+
+
+def test_state_round_trip() -> None:
+    eop = bundled_eop().at(T)
+    r, v = itrf_to_gcrf_state(T, eop, *gcrf_to_itrf_state(T, eop, R_GCRF, V_GCRF))
+    np.testing.assert_allclose(r, R_GCRF, rtol=1e-12)
+    np.testing.assert_allclose(v, V_GCRF, rtol=1e-12)
+
+
+def test_itrf_velocity_is_the_derivative_of_itrf_position() -> None:
+    """Diferencias centradas de la posición en ITRF, sin usar la velocidad angular."""
+    table = bundled_eop()
+    step = 10.0
+
+    def position(dt: float) -> np.ndarray:
+        # Trayectoria recta: su derivada en GCRF es exactamente V_GCRF.
+        matrix = gcrf_to_itrf_matrix(T + dt, table.at(T + dt))
+        return np.asarray(matrix @ (R_GCRF + V_GCRF * dt))
+
+    near = (position(step) - position(-step)) / (2 * step)
+    far = (position(2 * step) - position(-2 * step)) / (4 * step)
+    derivative = (4 * near - far) / 3
+    _, v_itrf = gcrf_to_itrf_state(T, table.at(T), R_GCRF, V_GCRF)
+    np.testing.assert_allclose(v_itrf, derivative, rtol=0, atol=1e-4)
+
+
+def test_fixed_station_moves_with_the_earth() -> None:
+    """Un punto fijo en el ecuador se mueve a unos 465.1 m/s en GCRF."""
+    eop = bundled_eop().at(T)
+    _, v = itrf_to_gcrf_state(T, eop, [6378137.0, 0.0, 0.0], [0.0, 0.0, 0.0])
+    assert np.linalg.norm(v) == pytest.approx(465.1, abs=0.01)

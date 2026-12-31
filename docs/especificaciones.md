@@ -55,6 +55,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 
 - Sección 4.4: $P_\odot$ se deriva de la misma irradiancia que usa el subsistema de energía (1361 W/m²); antes correspondía a unos 1367 W/m².
 - Sección 4.4: momento dipolar corregido con los coeficientes de IGRF-13 (antes $7.94 \times 10^{22}$), y $J_2$ con más cifras.
+- T-1.3: módulo `quaternion.py` separado de `frames.py`.
 - T-1.10: serie de EOP incluida y tolerancia frente a Orekit.
 
 **Versión 0.2**
@@ -199,6 +200,7 @@ src/odss/
 ├── core/
 │   ├── time.py        # Conversión UTC, TT, JD, GMST
 │   ├── frames.py      # ECI, ECEF, cuerpo (B), transformaciones
+│   ├── quaternion.py  # Cuaterniones y matrices de cosenos directores
 │   ├── eop.py         # Orientación terrestre: UT1 y movimiento polar
 │   ├── constants.py   # Constantes físicas y geodésicas
 │   ├── integrators.py # RK4, DOP853
@@ -784,7 +786,7 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 
 **T-1.3 Marcos de referencia**
 
-- Descripción: transformaciones ECI, ECEF y cuerpo, con cuaterniones y matrices de cosenos.
+- Descripción: transformaciones ECI, ECEF y cuerpo, con cuaterniones y matrices de cosenos. La velocidad en ECEF es relativa a la Tierra en rotación.
 - Criterios de aceptación: ida y vuelta de transformaciones con error menor a $10^{-12}$; ortogonalidad de matrices verificada.
 - Dependencias: T-1.2, T-1.10.
 
