@@ -15,14 +15,16 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
 from odss.core.constants import R_EARTH
 from odss.core.elements import OrbitalElements, elements_to_state
 from odss.core.eop import EopTable, bundled_eop
 from odss.core.integrators import DOP853, RK4, Integrator
-from odss.core.scheduler import Simulation
+from odss.core.scheduler import Dynamics, Simulation
 from odss.core.time import tt_from_utc
 from odss.models.atmosphere import ExponentialAtmosphere, Layer
+from odss.models.attitude import RigidBody, SpacecraftDynamics
 from odss.models.drag import Drag
 from odss.models.orbit import OrbitDynamics
 from odss.models.srp import SolarPressure
@@ -34,9 +36,31 @@ MIN_ALTITUDE = 100e3
 MAX_ALTITUDE = 2000e3
 """Altitud máxima del apogeo [m]: límite de la órbita baja."""
 
+_FIRST_ROTATION = 0.5
+"""Giro máximo en el primer paso de cada intervalo [rad]."""
+
 
 class ScenarioError(ValueError):
     """El archivo de escenario no es válido."""
+
+
+@dataclass(frozen=True, slots=True)
+class InitialAttitude:
+    """Cuerpo rígido y su actitud inicial.
+
+    Attributes
+    ----------
+    body
+        Cuerpo rígido con su inercia.
+    q
+        Cuaternión unitario de ECI a cuerpo, con el escalar al final.
+    omega
+        Velocidad angular respecto a ECI, en ejes del cuerpo [rad/s].
+    """
+
+    body: RigidBody
+    q: tuple[float, ...]
+    omega: tuple[float, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +79,8 @@ class Scenario:
         Elementos orbitales iniciales en GCRF.
     dynamics
         Dinámica orbital con las fuerzas elegidas y los datos de orientación terrestre.
+    attitude
+        Actitud inicial, o ``None`` para simular solo la órbita.
     integrator
         Integrador configurado.
     source
@@ -68,14 +94,20 @@ class Scenario:
     seed: int
     elements: OrbitalElements
     dynamics: OrbitDynamics
+    attitude: InitialAttitude | None
     integrator: Integrator
     source: str
 
     def simulation(self) -> Simulation:
         """Crear la simulación, que queda validada y lista para ejecutarse."""
+        dynamics: Dynamics = self.dynamics
+        y0 = np.concatenate(elements_to_state(self.elements))
+        if self.attitude is not None:
+            dynamics = SpacecraftDynamics(self.dynamics, self.attitude.body)
+            y0 = np.concatenate((y0, self.attitude.q, self.attitude.omega))
         return Simulation(
-            dynamics=self.dynamics,
-            y0=np.concatenate(elements_to_state(self.elements)),
+            dynamics=dynamics,
+            y0=y0,
             integrator=self.integrator,
             subsystems=[OrbitProducts(self.dynamics.eop)],
             t0=tt_from_utc(self.start),
@@ -132,8 +164,14 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
     elements = _parse_orbit(root.table("orbita"))
 
     eop = _load_eop(folder / eop_file) if eop_file else bundled_eop()
-    dynamics = _parse_dynamics(root, eop)
-    integrator = _parse_integrator(root.table("integrador", optional=True), step)
+    inertia_needed = "actitud" in root
+    dynamics, body = _parse_dynamics(root, eop, inertia_needed)
+    attitude = None
+    if body is not None and inertia_needed:
+        attitude = _parse_attitude(root.table("actitud"), body)
+    integrator = _parse_integrator(
+        root.table("integrador", optional=True), step, attitude
+    )
     root.finish()
     return Scenario(
         start=start,
@@ -143,6 +181,7 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
         seed=seed,
         elements=elements,
         dynamics=dynamics,
+        attitude=attitude,
         integrator=integrator,
         source=source,
     )
@@ -170,7 +209,9 @@ def _parse_orbit(table: "_Table") -> OrbitalElements:
     return OrbitalElements(a, eccentricity, math.radians(inclination), *angles)
 
 
-def _parse_dynamics(root: "_Table", eop: EopTable) -> OrbitDynamics:
+def _parse_dynamics(
+    root: "_Table", eop: EopTable, inertia_needed: bool
+) -> tuple[OrbitDynamics, RigidBody | None]:
     forces = root.table("fuerzas", optional=True)
     j2 = forces.boolean("j2", default=True)
     drag = forces.boolean("arrastre", default=False)
@@ -182,7 +223,7 @@ def _parse_dynamics(root: "_Table", eop: EopTable) -> OrbitDynamics:
     # Los datos de una fuerza apagada se admiten y se validan, pero no se exigen:
     # así se puede encender y apagar cada fuerza sin borrar el resto del archivo.
     unused = 1.0
-    table = root.table("satelite", optional=not (drag or pressure))
+    table = root.table("satelite", optional=not (drag or pressure or inertia_needed))
     mass = table.number(
         "masa_kg", above=0.0, default=None if drag or pressure else unused
     )
@@ -196,9 +237,10 @@ def _parse_dynamics(root: "_Table", eop: EopTable) -> OrbitDynamics:
     solar_coefficient = table.number(
         "coeficiente_radiacion", low=1.0, high=2.0, default=1.5
     )
+    body = _parse_body(table) if inertia_needed or "inercia_kg_m2" in table else None
     table.finish()
     atmosphere = _parse_atmosphere(root)
-    return OrbitDynamics(
+    dynamics = OrbitDynamics(
         j2=j2,
         drag=Drag(mass, drag_area, drag_coefficient, atmosphere) if drag else None,
         solar_pressure=(
@@ -208,6 +250,28 @@ def _parse_dynamics(root: "_Table", eop: EopTable) -> OrbitDynamics:
         moon_gravity=moon,
         eop=eop,
     )
+    return dynamics, body
+
+
+def _parse_body(table: "_Table") -> RigidBody:
+    values = table.numbers("inercia_kg_m2", shapes=((3,), (3, 3)))
+    matrix = np.diag(values) if values.ndim == 1 else values
+    first, second, third = ((x, y, z) for x, y, z in matrix.tolist())
+    try:
+        return RigidBody((first, second, third))
+    except ValueError as error:
+        raise ScenarioError(f"satelite.inercia_kg_m2: {error}") from error
+
+
+def _parse_attitude(table: "_Table", body: RigidBody) -> InitialAttitude:
+    omega = np.radians(table.numbers("velocidad_angular_deg_s", shapes=((3,),)))
+    q = table.numbers("cuaternion", shapes=((4,),), default=[0.0, 0.0, 0.0, 1.0])
+    table.finish()
+    norm = float(np.linalg.norm(q))
+    # Se admite el redondeo de escribir pocas cifras, pero no un error de captura.
+    if abs(norm - 1.0) > 1e-3:
+        raise ScenarioError(f"actitud.cuaternion debe tener norma 1, no {norm:.4f}")
+    return InitialAttitude(body, tuple((q / norm).tolist()), tuple(omega.tolist()))
 
 
 def _parse_atmosphere(root: "_Table") -> ExponentialAtmosphere:
@@ -223,7 +287,9 @@ def _parse_atmosphere(root: "_Table") -> ExponentialAtmosphere:
     return ExponentialAtmosphere((layer,))
 
 
-def _parse_integrator(table: "_Table", step: float) -> Integrator:
+def _parse_integrator(
+    table: "_Table", step: float, attitude: InitialAttitude | None
+) -> Integrator:
     kind = table.text("tipo", default="dop853", choices=("dop853", "rk4"))
     integrator: Integrator
     if kind == "rk4":
@@ -232,7 +298,17 @@ def _parse_integrator(table: "_Table", step: float) -> Integrator:
         rtol = table.number("rtol", low=1e-13, high=1e-3, default=1e-10)
         position = table.number("atol_posicion_m", above=0.0, default=1e-8)
         velocity = table.number("atol_velocidad_m_s", above=0.0, default=1e-12)
-        integrator = DOP853(rtol, (position,) * 3 + (velocity,) * 3, first_step=step)
+        quaternion = table.number("atol_cuaternion", above=0.0, default=1e-12)
+        rate = table.number("atol_giro_rad_s", above=0.0, default=1e-12)
+        atol: tuple[float, ...] = (position,) * 3 + (velocity,) * 3
+        first_step = step
+        if attitude is not None:
+            atol += (quaternion,) * 4 + (rate,) * 3
+            # Un primer paso de varias vueltas desbordaría la ecuación de Euler.
+            speed = math.hypot(*attitude.omega)
+            if speed > 0.0:
+                first_step = min(step, _FIRST_ROTATION / speed)
+        integrator = DOP853(rtol, atol, first_step=first_step)
     table.finish()
     return integrator
 
@@ -315,6 +391,27 @@ class _Table:
                 f"{self._path(key)} = {value!r} debe ser uno de: {', '.join(choices)}"
             )
         return value
+
+    def numbers(
+        self,
+        key: str,
+        *,
+        shapes: Collection[tuple[int, ...]],
+        default: list[float] | None = None,
+    ) -> NDArray[np.float64]:
+        value = self._get(key, default)
+        try:
+            array = np.array(value)
+        except ValueError:  # Filas de distinto tamaño.
+            array = np.array(None)
+        if array.dtype.kind not in "if" or array.shape not in shapes:
+            sizes = " o de ".join("x".join(map(str, shape)) for shape in shapes)
+            raise ScenarioError(
+                f"{self._path(key)} debe ser una lista de {sizes} números"
+            )
+        if not np.isfinite(array).all():
+            raise ScenarioError(f"{self._path(key)} debe tener valores finitos")
+        return array.astype(np.float64)
 
     def date(self, key: str) -> datetime:
         value = self._get(key, None)

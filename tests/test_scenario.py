@@ -15,7 +15,7 @@ from odss.core.bus import Bus
 from odss.core.constants import R_EARTH
 from odss.core.elements import state_to_elements
 from odss.core.integrators import DOP853, RK4
-from odss.core.messages import OrbitState
+from odss.core.messages import AttitudeState, OrbitState
 from odss.core.time import tt_from_utc
 from odss.models.atmosphere import ExponentialAtmosphere, Layer
 from odss.models.drag import Drag
@@ -174,6 +174,65 @@ def test_invalid_drag_is_explained(
     assert old in DRAG
     with pytest.raises(ScenarioError, match=error):
         load_scenario(write(tmp_path, MINIMAL + DRAG.replace(old, new)))
+
+
+ATTITUDE = """\
+[satelite]
+inercia_kg_m2 = [0.041, 0.042, 0.0067]
+[actitud]
+velocidad_angular_deg_s = [4, 0, 180]
+cuaternion = [0, 0, 0.7071, 0.7071]
+"""
+
+
+def test_attitude_is_converted_and_simulated(tmp_path: Path) -> None:
+    scenario = load_scenario(write(tmp_path, MINIMAL + ATTITUDE))
+    assert scenario.attitude is not None
+    assert scenario.attitude.body.inertia[1] == (0.0, 0.042, 0.0)
+    assert scenario.attitude.omega == pytest.approx((math.radians(4), 0, math.pi))
+    half = math.sqrt(0.5)
+    assert scenario.attitude.q == pytest.approx((0, 0, half, half), abs=1e-15)
+    states: list[AttitudeState] = []
+    scenario.simulation().run(lambda t, bus: states.append(bus.latest(AttitudeState)))
+    np.testing.assert_allclose(states[0].omega, scenario.attitude.omega)
+    assert len(states) == 6
+
+
+def test_full_inertia_matrix(tmp_path: Path) -> None:
+    rows = "[[0.04, 0.001, 0], [0.001, 0.04, 0], [0, 0, 0.01]]"
+    text = MINIMAL + ATTITUDE.replace("[0.041, 0.042, 0.0067]", rows)
+    attitude = load_scenario(write(tmp_path, text)).attitude
+    assert attitude is not None
+    assert attitude.body.inertia[0] == (0.04, 0.001, 0.0)
+
+
+def test_without_attitude_only_the_orbit_is_simulated(tmp_path: Path) -> None:
+    text = MINIMAL + ATTITUDE[: ATTITUDE.index("[actitud]")]
+    scenario = load_scenario(write(tmp_path, text))
+    assert scenario.attitude is None
+    assert scenario.simulation().dynamics is scenario.dynamics
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "error"),
+    [
+        ("inercia_kg_m2", "# inercia_kg_m2", "Falta satelite.inercia_kg_m2"),
+        ("[0.041, 0.042, 0.0067]", "[1, 1]", "lista de 3 o de 3x3 números"),
+        ("[0.041, 0.042, 0.0067]", "[[1, 0], [1]]", "lista de 3 o de 3x3 números"),
+        ("[0.041, 0.042, 0.0067]", '["1", "1", "1"]', "lista de 3 o de 3x3"),
+        ("[0.041, 0.042, 0.0067]", "[true, true, true]", "lista de 3 o de 3x3"),
+        ("[0.041, 0.042, 0.0067]", "[1, 1, 3]", "inercia_kg_m2: Inercia imposible"),
+        ("[4, 0, 180]", "[4, 0, nan]", "deg_s debe tener valores finitos"),
+        ("velocidad_angular_deg_s", "giro", "Falta actitud.velocidad_angular_deg_s"),
+        ("0.7071]", "0.5]", "debe tener norma 1, no 0.866"),
+    ],
+)
+def test_invalid_attitude_is_explained(
+    tmp_path: Path, old: str, new: str, error: str
+) -> None:
+    assert old in ATTITUDE
+    with pytest.raises(ScenarioError, match=error):
+        load_scenario(write(tmp_path, MINIMAL + ATTITUDE.replace(old, new)))
 
 
 def test_custom_eop_file_is_relative_to_the_scenario(tmp_path: Path) -> None:

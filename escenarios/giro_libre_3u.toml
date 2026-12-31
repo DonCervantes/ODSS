@@ -1,0 +1,28 @@
+# Escenario de ejemplo: un CubeSat 3U que gira libremente después del despliegue.
+# Los campos comunes se explican en heliosincrona_500km.toml.
+
+version = 1
+
+[simulacion]
+inicio = 2025-03-01T00:00:00Z
+duracion_s = 5550              # Una órbita.
+intervalo_s = 10
+salida_s = 10
+
+[orbita]
+altitud_km = 400
+inclinacion_deg = 51.6
+
+[satelite]
+# Momentos principales de un 3U de 4 kg, con el eje largo en Z. También admite la
+# matriz completa: [[Jxx, Jxy, Jxz], [Jxy, Jyy, Jyz], [Jxz, Jyz, Jzz]], donde los
+# productos de inercia llevan signo negativo.
+inercia_kg_m2 = [0.041, 0.042, 0.0067]
+
+[actitud]                      # Con esta sección se simula también la rotación.
+velocidad_angular_deg_s = [4.0, 8.0, 4.5]  # Respecto a ECI, en ejes del cuerpo.
+cuaternion = [0.0, 0.0, 0.0, 1.0]          # Opcional. De ECI a cuerpo, escalar al final.
+
+[integrador]
+atol_cuaternion = 1e-12        # Opcional. Solo dop853 con [actitud].
+atol_giro_rad_s = 1e-12        # Opcional. Solo dop853 con [actitud].
