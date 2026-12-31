@@ -8,7 +8,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from odss.core.eop import EopValues, bundled_eop
+import odss.core.eop as eop_module
+from odss.core.eop import EopTable, EopValues, bundled_eop
 from odss.core.frames import (
     gcrf_to_itrf_matrix,
     gcrf_to_itrf_state,
@@ -17,6 +18,7 @@ from odss.core.frames import (
 from odss.core.time import tt_from_utc
 
 ARCSEC = math.pi / 648000
+EOP_FILE = Path(eop_module.__file__).parent / "data" / "eopc04_2024_2025.txt"
 OREKIT = json.loads(
     (Path(__file__).parent / "data" / "orekit_gcrf_to_itrf.json").read_text("utf-8")
 )
@@ -84,3 +86,15 @@ def test_fixed_station_moves_with_the_earth() -> None:
     eop = bundled_eop().at(T)
     _, v = itrf_to_gcrf_state(T, eop, [6378137.0, 0.0, 0.0], [0.0, 0.0, 0.0])
     assert np.linalg.norm(v) == pytest.approx(465.1, abs=0.01)
+
+
+def test_repeated_orientation_does_not_depend_on_previous_calls() -> None:
+    """Los resultados guardados no se mezclan entre fechas ni se pueden alterar."""
+    table = bundled_eop()
+    first = gcrf_to_itrf_matrix(8.0e8, table.at(8.0e8))
+    gcrf_to_itrf_matrix(8.0e8 + 60.0, table.at(8.0e8 + 60.0))
+    fresh = EopTable.from_file(EOP_FILE)
+    again = gcrf_to_itrf_matrix(8.0e8, fresh.at(8.0e8))
+    np.testing.assert_array_equal(again, first)
+    with pytest.raises(ValueError, match="read-only"):
+        again[0, 0] = 0.0

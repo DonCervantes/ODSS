@@ -72,6 +72,7 @@ class EopTable:
             raise ValueError("El archivo no tiene el formato EOP C04") from error
         if len(data) < _NODES or not np.isfinite(data).all():
             raise ValueError("El archivo EOP está incompleto")
+        self._last: tuple[float, EopValues] | None = None
         self.sha256 = hashlib.sha256(data.astype("<f8").tobytes()).hexdigest()
         self._mjd: NDArray[np.float64] = data[:, 0]
         if not (np.diff(self._mjd) == 1.0).all():
@@ -92,6 +93,9 @@ class EopTable:
         ValueError
             Si ``t`` no es finito o está fuera del archivo. Nunca se extrapola.
         """
+        # Varios componentes piden el mismo instante en cada intervalo.
+        if self._last is not None and self._last[0] == t:
+            return self._last[1]
         if not math.isfinite(t):
             raise ValueError("El tiempo debe ser un número finito")
         utc1, utc2 = julian_date_utc(t)
@@ -106,13 +110,15 @@ class EopTable:
         nodes = slice(start, start + _NODES)
         weights = _lagrange_weights(mjd - self._mjd[nodes])
         xp, yp, ut1_tai, dx, dy = (weights @ self._values[nodes]).tolist()
-        return EopValues(
+        values = EopValues(
             ut1_utc=ut1_tai + _tai_utc(mjd),
             xp=xp * _ARCSEC,
             yp=yp * _ARCSEC,
             dx=dx * _ARCSEC,
             dy=dy * _ARCSEC,
         )
+        self._last = (t, values)
+        return values
 
 
 @cache
@@ -123,8 +129,14 @@ def bundled_eop() -> EopTable:
 
 
 def _tai_utc(mjd: float) -> float:
-    year, month, day, fraction = erfa.jd2cal(_MJD_OFFSET, mjd)
-    return float(erfa.dat(year, month, day, fraction))
+    return _tai_utc_of_day(math.floor(mjd))
+
+
+@cache
+def _tai_utc_of_day(mjd: int) -> float:
+    # Desde 1972, TAI-UTC solo cambia entre un día y el siguiente.
+    year, month, day, _ = erfa.jd2cal(_MJD_OFFSET, mjd)
+    return float(erfa.dat(year, month, day, 0.0))
 
 
 def _lagrange_weights(offsets: NDArray[np.float64]) -> NDArray[np.float64]:

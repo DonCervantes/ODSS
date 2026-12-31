@@ -66,6 +66,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- Rendimiento: con intervalos de control de 1 s se recomienda RK4 (sección 4.3).
 - T-2.7 a T-2.9: la presión solar usa la fracción iluminada de cada intervalo, no un salto.
 - T-2.6: efemérides con ERFA (D-20); ya no se prevé usar SPICE.
 - T-2.4 y T-2.5: la densidad usa la altitud geodésica, no la esférica. El escenario incluye la masa y el área del satélite.
@@ -292,6 +293,17 @@ Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo d
 | Tolerancia relativa del integrador | Configurable; por defecto $10^{-10}$ en DOP853. Limita el error de cada paso, no el acumulado. Para órbitas excéntricas se recomienda $10^{-12}$. |
 | Tolerancia absoluta | Configurable; por defecto $10^{-8}$ m para posición y $10^{-12}$ m/s para velocidad. |
 | Paso de salida | Configurable; por defecto 10 s. |
+
+**Elección del integrador.** DOP853 hace al menos 12 evaluaciones por intervalo de control y RK4 hace 4 por paso. Con todas las fuerzas, a 400 km, frente a Orekit:
+
+| Integrador | Paso o intervalo | Diferencia máxima | Tiempo por órbita |
+|---|---|---|---|
+| DOP853 | 60 s | 1 cm en 24 h | menos de 0.6 s |
+| DOP853 | 1 s | 0.1 mm en 6 h | 6.2 s |
+| RK4 | 1 s | 0.1 mm en 6 h | 3.4 s |
+| RK4 | 10 s | 0.5 m en 24 h | 0.4 s |
+
+Los tiempos son de una computadora de desarrollo, no la medición formal de BM-01. Se recomienda RK4 con intervalos de 1 s o menos, y DOP853 en los demás casos.
 
 ### 4.4 Parámetros de referencia
 
