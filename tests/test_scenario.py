@@ -16,13 +16,20 @@ from odss.core.bus import Bus
 from odss.core.constants import R_EARTH
 from odss.core.elements import state_to_elements
 from odss.core.integrators import DOP853, RK4
-from odss.core.messages import AttitudeState, MagneticField, OrbitState, PowerState
+from odss.core.messages import (
+    AttitudeState,
+    MagneticField,
+    OrbitState,
+    PowerState,
+    ThermalState,
+)
 from odss.core.time import tt_from_utc
 from odss.models.atmosphere import ExponentialAtmosphere, Layer
 from odss.models.drag import Drag
 from odss.models.orbit import OrbitDynamics
 from odss.models.power import Battery
 from odss.models.srp import SolarPressure
+from odss.models.thermal import ThermalNode, ThermalSurface
 
 EXAMPLES = sorted((Path(__file__).parents[1] / "escenarios").glob("*.toml"))
 MINIMAL = """\
@@ -360,6 +367,65 @@ def test_power_needs_a_slow_enough_attitude(tmp_path: Path) -> None:
         load_scenario(write(tmp_path, MINIMAL + ATTITUDE + POWER))
 
 
+THERMAL = """\
+[termico]
+capacidad_termica_j_k = 3000
+temperatura_inicial_c = 10
+calor_interno_w = 2
+[[termico.superficies]]
+normal = [0, 0, -2]
+area_m2 = 0.03
+absortividad = 0.6
+emisividad = 0.8
+"""
+
+
+def test_thermal_model_is_read_and_simulated(tmp_path: Path) -> None:
+    """Funciona con energía o sin ella, y no cambia por incluirla."""
+    temperatures = []
+    for text in (THERMAL, THERMAL + POWER):
+        scenario = load_scenario(write(tmp_path, MINIMAL + SLOW + text))
+        thermal = scenario.thermal
+        assert thermal is not None
+        surface = ThermalSurface((0.0, 0.0, -1.0), 0.03, 0.6, 0.8)
+        assert thermal.node == ThermalNode(3000.0, (surface,), 2.0)
+        assert thermal.initial_temperature == pytest.approx(283.15)
+        states: list[ThermalState] = []
+
+        def record(_: float, bus: Bus, states: list[ThermalState] = states) -> None:
+            states.append(bus.latest(ThermalState))
+
+        scenario.simulation().run(record)
+        temperatures.append([state.temperature for state in states])
+    assert temperatures[0] == temperatures[1]
+    assert temperatures[0][0] == pytest.approx(283.15)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "error"),
+    [
+        ("j_k = 3000", "j_k = 0.5", "termico.capacidad_termica_j_k"),
+        ("inicial_c = 10", "inicial_c = -300", "termico.temperatura_inicial_c"),
+        ("interno_w = 2", "interno_w = -2", "termico.calor_interno_w"),
+        ("[0, 0, -2]", "[0, 0, 0]", r"superficies\[1\].normal no puede ser"),
+        ("absortividad = 0.6", "absortividad = 1.6", r"superficies\[1\].absortividad"),
+        ("emisividad = 0.8", "", r"Falta termico.superficies\[1\].emisividad"),
+        ("[[termico.superficies]]", "[termico.otras]", "Falta termico.superficies"),
+    ],
+)
+def test_invalid_thermal_model_is_explained(
+    tmp_path: Path, old: str, new: str, error: str
+) -> None:
+    assert old in THERMAL
+    with pytest.raises(ScenarioError, match=error):
+        load_scenario(write(tmp_path, MINIMAL + SLOW + THERMAL.replace(old, new)))
+
+
+def test_thermal_model_needs_attitude(tmp_path: Path) -> None:
+    with pytest.raises(ScenarioError, match="termico. necesita también la sección"):
+        load_scenario(write(tmp_path, MINIMAL + THERMAL))
+
+
 def test_custom_eop_file_is_relative_to_the_scenario(tmp_path: Path) -> None:
     source = Path(odss.core.eop.__file__).parent / "data" / "eopc04_2024_2025.txt"
     lines = [
@@ -428,7 +494,7 @@ def test_every_required_field_is_reported_when_missing(
         ("= 97.4", "= 181", "inclinacion_deg = 181 debe ser menor o igual a 180"),
         ("= 97.4", "= 97.4\nran_deg = 3", "ran_deg no es .*quisiste decir raan_deg"),
         ("= 97.4", "= 97.4\n[integrado]", "quisiste decir integrador"),
-        ("= 97.4", "= 97.4\n[termico]", "termico no es un campo conocido$"),
+        ("= 97.4", "= 97.4\n[propulsion]", "propulsion no es un campo conocido$"),
         ("= 97.4", "= 97.4\n[fuerzas]\nj2 = 1", "j2 debe ser true o false"),
         ("= 97.4", '= 97.4\n[integrador]\ntipo = "euler"', "uno de: dop853, rk4"),
         ("= 97.4", "= 97.4\n[integrador]\ntipo = 4", "texto entre comillas"),

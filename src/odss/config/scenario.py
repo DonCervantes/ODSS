@@ -30,6 +30,7 @@ from odss.models.drag import Drag
 from odss.models.orbit import OrbitDynamics
 from odss.models.power import Battery, SolarPanel
 from odss.models.srp import SolarPressure
+from odss.models.thermal import ThermalNode, ThermalSurface
 from odss.subsystems.adcs import (
     BdotController,
     MagneticEnvironment,
@@ -37,6 +38,8 @@ from odss.subsystems.adcs import (
 )
 from odss.subsystems.eps import PowerSystem
 from odss.subsystems.orbit_products import OrbitProducts
+from odss.subsystems.solar import SolarEnvironment
+from odss.subsystems.thermal import ThermalSystem
 
 FORMAT_VERSION = 1
 MIN_ALTITUDE = 100e3
@@ -50,11 +53,12 @@ _FIRST_ROTATION = 0.5
 _MAX_ROTATION = math.pi / 4
 """Giro inicial máximo por intervalo [rad].
 
-Es la mitad del límite estable de B-dot. En la energía evita que las muestras de
-potencia coincidan siempre con la misma orientación.
+Es la mitad del límite estable de B-dot. En la energía y el modelo térmico evita que
+las muestras coincidan siempre con la misma orientación.
 """
 
 _WATT_HOUR = 3600.0
+_ZERO_CELSIUS = 273.15
 
 
 class ScenarioError(ValueError):
@@ -123,6 +127,14 @@ class PowerConfiguration:
 
 
 @dataclass(frozen=True, slots=True)
+class ThermalConfiguration:
+    """Nodo térmico y su temperatura inicial [K]."""
+
+    node: ThermalNode
+    initial_temperature: float
+
+
+@dataclass(frozen=True, slots=True)
 class Scenario:
     """Escenario validado, en unidades SI y radianes.
 
@@ -144,6 +156,8 @@ class Scenario:
         Control de actitud, o ``None`` para que el satélite gire libremente.
     power
         Sistema de energía, o ``None`` para no simularlo.
+    thermal
+        Modelo térmico, o ``None`` para no simularlo.
     integrator
         Integrador configurado.
     source
@@ -160,6 +174,7 @@ class Scenario:
     attitude: InitialAttitude | None
     control: BdotControl | None
     power: PowerConfiguration | None
+    thermal: ThermalConfiguration | None
     integrator: Integrator
     source: str
 
@@ -179,6 +194,12 @@ class Scenario:
             subsystems.append(Magnetorquer(self.control.max_moment))
         t0 = tt_from_utc(self.start)
         events: list[Message] = []
+        if self.power is not None or self.thermal is not None:
+            subsystems.append(SolarEnvironment())
+        if self.thermal is not None:
+            subsystems.append(
+                ThermalSystem(self.thermal.node, self.thermal.initial_temperature)
+            )
         if self.power is not None:
             loads = tuple(load for _, load in self.power.modes)
             subsystems.append(
@@ -261,6 +282,9 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
     power = None
     if "energia" in root:
         power = _parse_power(root.table("energia"), step, duration, attitude)
+    thermal = None
+    if "termico" in root:
+        thermal = _parse_thermal(root.table("termico"), step, attitude)
     integrator = _parse_integrator(
         root.table("integrador", optional=True), step, attitude
     )
@@ -276,6 +300,7 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
         attitude=attitude,
         control=control,
         power=power,
+        thermal=thermal,
         integrator=integrator,
         source=source,
     )
@@ -429,17 +454,48 @@ def _parse_power(
 
 
 def _parse_panel(table: "_Table") -> SolarPanel:
-    x, y, z = table.numbers("normal", shapes=((3,),)).tolist()
-    norm = math.hypot(x, y, z)
-    if norm == 0.0:
-        raise ScenarioError(f"{table.name}.normal no puede ser el vector nulo")
     panel = SolarPanel(
-        normal=(x / norm, y / norm, z / norm),
+        normal=_parse_normal(table),
         area=table.number("area_m2", above=0.0),
         efficiency=table.number("eficiencia", above=0.0, high=1.0),
     )
     table.finish()
     return panel
+
+
+def _parse_thermal(
+    table: "_Table", step: float, attitude: InitialAttitude | None
+) -> ThermalConfiguration:
+    if attitude is None:
+        raise ScenarioError("[termico] necesita también la sección [actitud]")
+    _check_rotation(attitude, step, "el modelo térmico")
+    node = ThermalNode(
+        heat_capacity=table.number("capacidad_termica_j_k", low=1.0),
+        surfaces=tuple(_parse_surface(item) for item in table.tables("superficies")),
+        internal_heat=table.number("calor_interno_w", low=0.0),
+    )
+    initial = table.number("temperatura_inicial_c", above=-_ZERO_CELSIUS)
+    table.finish()
+    return ThermalConfiguration(node, initial + _ZERO_CELSIUS)
+
+
+def _parse_surface(table: "_Table") -> ThermalSurface:
+    surface = ThermalSurface(
+        normal=_parse_normal(table),
+        area=table.number("area_m2", above=0.0),
+        absorptivity=table.number("absortividad", low=0.0, high=1.0),
+        emissivity=table.number("emisividad", above=0.0, high=1.0),
+    )
+    table.finish()
+    return surface
+
+
+def _parse_normal(table: "_Table") -> tuple[float, float, float]:
+    x, y, z = table.numbers("normal", shapes=((3,),)).tolist()
+    norm = math.hypot(x, y, z)
+    if norm == 0.0:
+        raise ScenarioError(f"{table.name}.normal no puede ser el vector nulo")
+    return x / norm, y / norm, z / norm
 
 
 def _parse_atmosphere(root: "_Table") -> ExponentialAtmosphere:

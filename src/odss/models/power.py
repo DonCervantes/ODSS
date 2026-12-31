@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from odss.core.constants import AU, SOLAR_IRRADIANCE
+from odss.models.illumination import Normal, check_surface, incident_power
 
 Array = NDArray[np.float64]
 
@@ -26,16 +26,12 @@ class SolarPanel:
         Incluye la celda, su temperatura y el convertidor.
     """
 
-    normal: tuple[float, float, float]
+    normal: Normal
     area: float
     efficiency: float
 
     def __post_init__(self) -> None:
-        # Escrito para que un valor no finito tampoco cumpla.
-        if not abs(math.hypot(*self.normal) - 1.0) < 1e-9:
-            raise ValueError("La normal del panel debe ser un vector unitario")
-        if not 0.0 < self.area < math.inf:
-            raise ValueError("El área del panel debe ser finita y positiva")
+        check_surface(self.normal, self.area)
         if not 0.0 < self.efficiency <= 1.0:
             raise ValueError("La eficiencia del panel debe estar entre 0 y 1")
 
@@ -45,13 +41,9 @@ class SolarPanel:
         Parameters
         ----------
         to_sun
-            Vector del satélite al Sol, en ejes del cuerpo [m]. La irradiancia
-            disminuye con el cuadrado de su magnitud.
+            Vector del satélite al Sol, en ejes del cuerpo [m].
         """
-        distance = math.sqrt(to_sun @ to_sun)
-        irradiance = SOLAR_IRRADIANCE * (AU / distance) ** 2
-        cosine = float(np.dot(self.normal, to_sun)) / distance
-        return self.efficiency * self.area * irradiance * max(0.0, cosine)
+        return self.efficiency * incident_power(self.normal, self.area, to_sun)
 
 
 @dataclass(frozen=True, slots=True)

@@ -8,24 +8,20 @@ import numpy as np
 
 from odss.core.bus import Bus
 from odss.core.messages import (
-    AttitudeState,
     EnergyBalance,
     OperatingMode,
-    OrbitState,
     PowerState,
+    SolarIllumination,
 )
-from odss.core.quaternion import quaternion_to_dcm
 from odss.core.scheduler import MessageTypes
-from odss.models.ephemeris import sun_state
 from odss.models.power import Battery, SolarPanel
-from odss.models.srp import in_cylindrical_shadow, sunlit_fraction
 
 
-@dataclass(frozen=True, slots=True, eq=False)
+@dataclass(frozen=True, slots=True)
 class _Sample:
     """Valores al inicio del intervalo en curso."""
 
-    orbit: OrbitState
+    t: float
     clear_power: float
     load: float
 
@@ -77,8 +73,8 @@ class PowerSystem:
             raise ValueError("Los consumos deben ser finitos y no negativos")
 
     def inputs(self) -> MessageTypes:
-        """Consume la órbita, la actitud y el modo de operación."""
-        return {OrbitState, AttitudeState, OperatingMode}
+        """Consume la iluminación solar y el modo de operación."""
+        return {SolarIllumination, OperatingMode}
 
     def outputs(self) -> MessageTypes:
         """Publica la potencia y el balance acumulado."""
@@ -97,27 +93,20 @@ class PowerSystem:
 
     def step(self, t: float, bus: Bus) -> None:
         """Contabilizar el intervalo que termina y publicar el estado actual."""
-        orbit, mode = bus.latest(OrbitState), bus.latest(OperatingMode).index
+        light, mode = bus.latest(SolarIllumination), bus.latest(OperatingMode).index
         if not 0 <= mode < len(self.loads):
             raise ValueError(f"No existe el modo de operación {mode}")
-        sun, _ = sun_state(t)
-        to_body = quaternion_to_dcm(bus.latest(AttitudeState).q)
-        to_sun = to_body @ (sun - orbit.r_eci)
-        clear_power = sum(panel.power(to_sun) for panel in self.panels)
+        clear_power = sum(panel.power(light.to_sun_body) for panel in self.panels)
         previous = self._previous
         if previous is not None:
-            duration = t - previous.orbit.t
-            lit = sunlit_fraction(
-                previous.orbit.r_eci, previous.orbit.v_eci, sun, duration
-            )
-            mean_power = 0.5 * lit * (previous.clear_power + clear_power)
+            duration = t - previous.t
+            mean_power = 0.5 * light.lit_fraction * (previous.clear_power + clear_power)
             self._account(mean_power * duration, previous.load * duration)
-        self._previous = _Sample(orbit, clear_power, self.loads[mode])
-        shadow = in_cylindrical_shadow(orbit.r_eci, sun)
+        self._previous = _Sample(t, clear_power, self.loads[mode])
         bus.publish(
             PowerState(
                 t,
-                p_gen=0.0 if shadow else clear_power,
+                p_gen=light.lit * clear_power,
                 p_load=self.loads[mode],
                 energy=self._energy,
                 soc=self._energy / self.battery.capacity,

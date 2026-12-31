@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-5.1: modelo térmico de un nodo. La iluminación solar se calcula en un subsistema propio, que usan la energía y el modelo térmico.
 - T-4.4: reporte de energía por órbita. Las órbitas se cuentan desde la posición inicial, por el ángulo recorrido.
 - T-4.1 a T-4.3: la irradiancia depende de la distancia al Sol. Se añaden el modo de operación, los términos del balance y los límites del modelo de energía (secciones 4.2, 4.5 y 6.5).
 - T-3.7: reporte de validación de actitud, con las métricas de T-7.4 y un generador que servirá para los demás casos (T-7.5). Se añade Matplotlib como dependencia.
@@ -240,13 +241,16 @@ src/odss/
 │   ├── drag.py        # Arrastre atmosférico
 │   ├── srp.py         # Presión de radiación solar y sombra
 │   ├── third_body.py  # Sol y Luna
+│   ├── illumination.py    # Luz solar sobre superficies planas
 │   ├── power.py       # Paneles solares y batería
+│   ├── thermal.py     # Balance térmico
 │   ├── magnetic.py    # Campo magnético (dipolo, luego IGRF)
 │   └── ephemeris.py   # Posición del Sol y la Luna
 ├── subsystems/
 │   ├── orbit_products.py  # Órbita en ECEF y elementos orbitales
 │   ├── adcs.py        # Campo magnético, actuador y control B-dot
 │   ├── eps.py         # Energía
+│   ├── solar.py       # Iluminación solar y sombra
 │   ├── thermal.py     # Nodos térmicos
 │   └── comms.py       # Balance de enlace y visibilidad
 ├── adapters/
@@ -292,7 +296,8 @@ Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo d
 | `OperatingMode` | `t`, `index`, modo de operación | Eventos programados |
 | `PowerState` | `t`, `p_gen`, `p_load`, `energy`, `soc` | Energía |
 | `EnergyBalance` | `t`, `generated`, `consumed`, `lost`, `discarded`, `deficit`, acumulados | Energía |
-| `ThermalState` | `t`, `T_nodes[n]` | Térmico |
+| `SolarIllumination` | `t`, `to_sun_body[3]`, `lit`, `lit_fraction` | Iluminación solar |
+| `ThermalState` | `t`, `temperature`, `q_solar`, `q_internal`, `q_radiated`. Un nodo hasta T-5.2 | Térmico |
 | `LinkBudget` | `t`, `elevation`, `range`, `C_N0`, `Eb_N0` | Comunicaciones |
 
 ### 4.3 Convenciones numéricas
@@ -751,6 +756,8 @@ $$
 
 donde $S$ es la constante solar, $A_{sup,j}$ el área real de la superficie expuesta al Sol, $a$ el albedo terrestre, $F_j$ el factor de vista a la Tierra, $T_{IR}$ la temperatura infrarroja de la Tierra y $Q_{int,j}$ la potencia disipada internamente.
 
+El calor solar de cada intervalo es el promedio del absorbido sin sombra en sus extremos, por la fracción iluminada. En una celda solar, $\alpha_j$ no incluye la luz que se convierte en electricidad. La temperatura se integra con RK4, con un paso de la décima parte del tiempo de respuesta $C_j / (4\,\varepsilon_j\sigma A_j T^3)$, evaluado en la temperatura más alta que puede alcanzar el nodo. En T-5.1 hay un solo nodo, con $Q_{int}$ constante y sin albedo ni infrarrojo terrestre, que llegan con T-5.3.
+
 Límites de temperatura:
 
 $$
@@ -831,7 +838,7 @@ $$
 | VAL-COM-02 | Visibilidad de una estación | Orekit o GMAT | Inicio y fin del pase | Menor a 1 s |
 | BM-01 | Rendimiento: una órbita a 400 km | Medición propia | Tiempo de cómputo | < 10 s (meta) |
 
-**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`. En VAL-EPS-01, la energía de una órbita difiere del cálculo manual en 0,01 %, con ángulos beta de 0, 40 y 80 grados. El [reporte de energía](validacion/energia.md) resume cada órbita del escenario de ejemplo y comprueba REQ-EPS-002.
+**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`. En VAL-EPS-01, la energía de una órbita difiere del cálculo manual en 0,01 %, con ángulos beta de 0, 40 y 80 grados. El [reporte de energía](validacion/energia.md) resume cada órbita del escenario de ejemplo y comprueba REQ-EPS-002. En VAL-THM-01, la temperatura de equilibrio difiere de la analítica en 0,05 K como máximo.
 
 **Reporte de validación:** cada caso produce un reporte con modelo, supuestos, configuración, métricas, gráficas y resultado, con el número de ejecución y la semilla usada. El número de ejecución es una huella de la configuración y las versiones, así que dos ejecuciones iguales tienen el mismo.
 
