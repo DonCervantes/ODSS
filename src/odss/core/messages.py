@@ -122,3 +122,45 @@ class OsculatingElements(Message):
     raan: float = field(metadata={"unit": "rad"})
     argp: float = field(metadata={"unit": "rad"})
     nu: float = field(metadata={"unit": "rad"})
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class MagneticField(Message):
+    """Campo magnético terrestre en la posición del satélite.
+
+    Attributes
+    ----------
+    b_eci
+        Campo en ECI [T].
+    b_body
+        Campo en ejes del cuerpo [T].
+    """
+
+    b_eci: Array = field(metadata={"shape": (3,), "unit": "T"})
+    b_body: Array = field(metadata={"shape": (3,), "unit": "T"})
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class MomentCommand(Message):
+    """Momento magnético que el control solicita al actuador.
+
+    Attributes
+    ----------
+    m_body
+        Momento en ejes del cuerpo [A·m²].
+    """
+
+    m_body: Array = field(metadata={"shape": (3,), "unit": "A·m²"})
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class MagneticMoment(Message):
+    """Momento magnético que el actuador aplica durante el siguiente intervalo.
+
+    Attributes
+    ----------
+    m_body
+        Momento en ejes del cuerpo [A·m²].
+    """
+
+    m_body: Array = field(metadata={"shape": (3,), "unit": "A·m²"})

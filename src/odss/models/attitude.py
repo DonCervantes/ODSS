@@ -9,8 +9,11 @@ from numpy.typing import NDArray
 
 from odss.core.bus import Bus
 from odss.core.integrators import Derivative
-from odss.core.messages import AttitudeState, Message
+from odss.core.messages import AttitudeState, MagneticMoment, Message
+from odss.core.quaternion import quaternion_to_dcm
 from odss.core.scheduler import MessageTypes
+from odss.core.vectors import cross
+from odss.models.magnetic import dipole_axis, dipole_field
 from odss.models.orbit import OrbitDynamics
 
 Array = NDArray[np.float64]
@@ -113,31 +116,52 @@ class SpacecraftDynamics:
     orbit
         Dinámica orbital.
     body
-        Cuerpo rígido. Por ahora gira libremente, sin pares externos.
+        Cuerpo rígido.
+    magnetic
+        Activa el par del actuador magnético, que consume un `MagneticMoment`. Sin
+        él, el satélite gira libremente.
+
+    Notes
+    -----
+    El momento magnético queda fijo en cada intervalo, pero el campo se evalúa de
+    forma continua, con la posición y la actitud de cada instante.
     """
 
     orbit: OrbitDynamics
     body: RigidBody
+    magnetic: bool = False
 
     def inputs(self) -> MessageTypes:
-        """No consume comandos."""
-        return self.orbit.inputs()
+        """Consume el momento magnético, si el actuador está activo."""
+        return self.orbit.inputs() | ({MagneticMoment} if self.magnetic else set())
 
     def outputs(self) -> MessageTypes:
         """Publica el estado orbital y el de actitud."""
         return self.orbit.outputs() | {AttitudeState}
 
     def validate(self, t0: float, end: float) -> None:
-        """Comprobar que la dinámica orbital admite las fechas."""
+        """Comprobar que hay datos para las fechas."""
         self.orbit.validate(t0, end)
+        if self.magnetic:
+            self.orbit.eop.at(t0)
+            self.orbit.eop.at(end)
 
     def derivative(self, bus: Bus, end: float) -> Derivative:
         """Devolver la derivada del estado para el siguiente intervalo."""
         orbit = self.orbit.derivative(bus, end)
-        torque = np.zeros(3)
+        t0 = bus.latest(AttitudeState).t
+        moment = dipole = dipole_rate = no_torque = np.zeros(3)
+        if self.magnetic:
+            moment = bus.latest(MagneticMoment).m_body
+            dipole, dipole_rate = dipole_axis(t0, self.orbit.eop)
+        active = bool(moment.any())
 
         def f(t: float, y: Array) -> Array:
             q, omega = y[6:10], y[10:]
+            torque = no_torque
+            if active:
+                field = dipole_field(y[:3], dipole + (t - t0) * dipole_rate)
+                torque = cross(moment, quaternion_to_dcm(q) @ field)
             return np.concatenate(
                 (
                     orbit(t, y[:6]),

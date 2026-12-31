@@ -48,5 +48,11 @@ SOLAR_IRRADIANCE: Final = 1361.0
 P_SUN: Final = SOLAR_IRRADIANCE / C_LIGHT
 """Presión de radiación solar a 1 UA [N/m²]."""
 
-M_EARTH_DIPOLE: Final = 7.708e22
-"""Momento dipolar magnético terrestre [A·m²]. IGRF-13, época 2020."""
+EARTH_DIPOLE: Final = (-1410.3e-9, 4545.5e-9, -29350.0e-9)
+"""Dipolo magnético terrestre en ITRF, ``(g11, h11, g10)`` [T]. IGRF-14, época 2025.
+
+Equivale a un momento de 7.690e22 A·m² que apunta al polo sur geomagnético.
+"""
+
+R_GEOMAGNETIC: Final = 6_371_200.0
+"""Radio de referencia de los coeficientes geomagnéticos [m]. IGRF."""
