@@ -7,7 +7,7 @@ resto del simulador.
 
 import math
 import tomllib
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from difflib import get_close_matches
@@ -21,18 +21,21 @@ from odss.core.constants import R_EARTH
 from odss.core.elements import OrbitalElements, elements_to_state
 from odss.core.eop import EopTable, bundled_eop
 from odss.core.integrators import DOP853, RK4, Integrator
+from odss.core.messages import Message, OperatingMode
 from odss.core.scheduler import Dynamics, Simulation, Subsystem
 from odss.core.time import tt_from_utc
 from odss.models.atmosphere import ExponentialAtmosphere, Layer
 from odss.models.attitude import RigidBody, SpacecraftDynamics
 from odss.models.drag import Drag
 from odss.models.orbit import OrbitDynamics
+from odss.models.power import Battery, SolarPanel
 from odss.models.srp import SolarPressure
 from odss.subsystems.adcs import (
     BdotController,
     MagneticEnvironment,
     Magnetorquer,
 )
+from odss.subsystems.eps import PowerSystem
 from odss.subsystems.orbit_products import OrbitProducts
 
 FORMAT_VERSION = 1
@@ -44,8 +47,14 @@ MAX_ALTITUDE = 2000e3
 _FIRST_ROTATION = 0.5
 """Giro máximo en el primer paso de cada intervalo [rad]."""
 
-_MAX_CONTROL_ROTATION = math.pi / 4
-"""Giro inicial máximo por intervalo con B-dot [rad], la mitad del límite estable."""
+_MAX_ROTATION = math.pi / 4
+"""Giro inicial máximo por intervalo [rad].
+
+Es la mitad del límite estable de B-dot. En la energía evita que las muestras de
+potencia coincidan siempre con la misma orientación.
+"""
+
+_WATT_HOUR = 3600.0
 
 
 class ScenarioError(ValueError):
@@ -88,6 +97,32 @@ class BdotControl:
 
 
 @dataclass(frozen=True, slots=True)
+class PowerConfiguration:
+    """Paneles, batería y consumos.
+
+    Attributes
+    ----------
+    panels
+        Superficies solares.
+    battery
+        Batería.
+    initial_energy
+        Energía inicial de la batería [J].
+    modes
+        Nombre y consumo [W] de cada modo de operación.
+    schedule
+        Tiempo desde el inicio [s] y posición en ``modes`` de cada cambio de modo.
+        El primero es el modo inicial.
+    """
+
+    panels: tuple[SolarPanel, ...]
+    battery: Battery
+    initial_energy: float
+    modes: tuple[tuple[str, float], ...]
+    schedule: tuple[tuple[float, int], ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Scenario:
     """Escenario validado, en unidades SI y radianes.
 
@@ -107,6 +142,8 @@ class Scenario:
         Actitud inicial, o ``None`` para simular solo la órbita.
     control
         Control de actitud, o ``None`` para que el satélite gire libremente.
+    power
+        Sistema de energía, o ``None`` para no simularlo.
     integrator
         Integrador configurado.
     source
@@ -122,6 +159,7 @@ class Scenario:
     dynamics: OrbitDynamics
     attitude: InitialAttitude | None
     control: BdotControl | None
+    power: PowerConfiguration | None
     integrator: Integrator
     source: str
 
@@ -139,15 +177,29 @@ class Scenario:
         if self.control is not None:
             subsystems.append(BdotController(self.control.gain))
             subsystems.append(Magnetorquer(self.control.max_moment))
+        t0 = tt_from_utc(self.start)
+        events: list[Message] = []
+        if self.power is not None:
+            loads = tuple(load for _, load in self.power.modes)
+            subsystems.append(
+                PowerSystem(
+                    self.power.panels,
+                    self.power.battery,
+                    self.power.initial_energy,
+                    loads,
+                )
+            )
+            events += [OperatingMode(t0 + t, mode) for t, mode in self.power.schedule]
         return Simulation(
             dynamics=dynamics,
             y0=y0,
             integrator=self.integrator,
             subsystems=subsystems,
-            t0=tt_from_utc(self.start),
+            t0=t0,
             duration=self.duration,
             step=self.step,
             output_every=round(self.output_step / self.step),
+            events=events,
             seed=self.seed,
         )
 
@@ -206,6 +258,9 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
     control = None
     if "control" in root:
         control = _parse_control(root.table("control"), step, attitude)
+    power = None
+    if "energia" in root:
+        power = _parse_power(root.table("energia"), step, duration, attitude)
     integrator = _parse_integrator(
         root.table("integrador", optional=True), step, attitude
     )
@@ -220,6 +275,7 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
         dynamics=dynamics,
         attitude=attitude,
         control=control,
+        power=power,
         integrator=integrator,
         source=source,
     )
@@ -323,14 +379,67 @@ def _parse_control(
         max_moment=table.number("momento_max_a_m2", above=0.0),
     )
     table.finish()
-    speed = math.hypot(*attitude.omega)
-    if speed * step > _MAX_CONTROL_ROTATION:
-        raise ScenarioError(
-            f"simulacion.intervalo_s = {step:g} es demasiado largo para B-dot: el "
-            f"satélite gira {math.degrees(speed * step):.0f} grados por intervalo. "
-            f"Usa {_MAX_CONTROL_ROTATION / speed:.3g} s o menos"
-        )
+    _check_rotation(attitude, step, "B-dot")
     return control
+
+
+def _check_rotation(attitude: InitialAttitude, step: float, user: str) -> None:
+    speed = math.hypot(*attitude.omega)
+    if speed * step > _MAX_ROTATION:
+        raise ScenarioError(
+            f"simulacion.intervalo_s = {step:g} es demasiado largo para {user}: el "
+            f"satélite gira {math.degrees(speed * step):.0f} grados por intervalo. "
+            f"Usa {_MAX_ROTATION / speed:.3g} s o menos"
+        )
+
+
+def _parse_power(
+    table: "_Table", step: float, duration: float, attitude: InitialAttitude | None
+) -> PowerConfiguration:
+    if attitude is None:
+        raise ScenarioError("[energia] necesita también la sección [actitud]")
+    _check_rotation(attitude, step, "la energía")
+    capacity = table.number("capacidad_wh", above=0.0) * _WATT_HOUR
+    minimum = table.number("carga_minima", low=0.0, below=1.0)
+    initial = table.number("carga_inicial", low=minimum, high=1.0)
+    battery = Battery(
+        capacity=capacity,
+        minimum=minimum * capacity,
+        charge_efficiency=table.number("eficiencia_carga", above=0.0, high=1.0),
+        discharge_efficiency=table.number("eficiencia_descarga", above=0.0, high=1.0),
+    )
+    panels = tuple(_parse_panel(item) for item in table.tables("paneles"))
+
+    loads = table.table("modos_w")
+    modes = tuple((name, loads.number(name, low=0.0)) for name in loads)
+    names = [name for name, _ in modes]
+    schedule = [(0.0, names.index(table.text("modo_inicial", choices=names)))]
+    for change in table.tables("cambios", optional=True):
+        t = change.number("tiempo_s", above=schedule[-1][0], high=duration)
+        if not math.isclose(t / step, round(t / step), rel_tol=1e-9):
+            raise ScenarioError(
+                f"{change.name}.tiempo_s debe ser múltiplo de simulacion.intervalo_s"
+            )
+        schedule.append((t, names.index(change.text("modo", choices=names))))
+        change.finish()
+    table.finish()
+    return PowerConfiguration(
+        panels, battery, initial * capacity, modes, tuple(schedule)
+    )
+
+
+def _parse_panel(table: "_Table") -> SolarPanel:
+    x, y, z = table.numbers("normal", shapes=((3,),)).tolist()
+    norm = math.hypot(x, y, z)
+    if norm == 0.0:
+        raise ScenarioError(f"{table.name}.normal no puede ser el vector nulo")
+    panel = SolarPanel(
+        normal=(x / norm, y / norm, z / norm),
+        area=table.number("area_m2", above=0.0),
+        efficiency=table.number("eficiencia", above=0.0, high=1.0),
+    )
+    table.finish()
+    return panel
 
 
 def _parse_atmosphere(root: "_Table") -> ExponentialAtmosphere:
@@ -385,18 +494,29 @@ class _Table:
     """Lector de una tabla TOML que recuerda qué campos se han pedido."""
 
     def __init__(self, name: str, data: dict[str, Any]) -> None:
-        self._name = name
+        self.name = name
         self._data = data
         self._known: list[str] = []
 
     def __contains__(self, key: str) -> bool:
         return key in self._data
 
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._data)
+
     def table(self, key: str, optional: bool = False) -> "_Table":
         value = self._get(key, {} if optional else None)
         if not isinstance(value, dict):
-            raise ScenarioError(f"{key} debe ser una sección: [{key}]")
-        return _Table(key, value)
+            path = self._path(key)
+            raise ScenarioError(f"{path} debe ser una sección: [{path}]")
+        return _Table(self._path(key), value)
+
+    def tables(self, key: str, optional: bool = False) -> list["_Table"]:
+        value = self._get(key, [] if optional else None)
+        path = self._path(key)
+        if not isinstance(value, list) or not all(isinstance(x, dict) for x in value):
+            raise ScenarioError(f"{path} debe ser una lista de secciones: [[{path}]]")
+        return [_Table(f"{path}[{k}]", item) for k, item in enumerate(value, start=1)]
 
     def number(
         self,
@@ -499,4 +619,4 @@ class _Table:
         return value
 
     def _path(self, key: str) -> str:
-        return f"{self._name}.{key}" if self._name else key
+        return f"{self.name}.{key}" if self.name else key

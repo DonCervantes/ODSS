@@ -158,7 +158,8 @@ def run_to_file(scenario: Scenario, path: Path, *, overwrite: bool = False) -> N
     """
     simulation = scenario.simulation()
     kinds = simulation.dynamics.outputs().union(
-        *(subsystem.outputs() for subsystem in simulation.subsystems)
+        *(subsystem.outputs() for subsystem in simulation.subsystems),
+        {type(event) for event in simulation.events},
     )
     libraries = {name: version(name) for name in ("numpy", "scipy", "pyerfa", "h5py")}
     attributes = {

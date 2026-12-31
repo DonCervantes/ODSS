@@ -46,6 +46,24 @@ def scenario_path(tmp_path: Path) -> Path:
     return path
 
 
+def test_operating_mode_is_saved(tmp_path: Path) -> None:
+    """Los mensajes programados también se guardan."""
+    example = Path(__file__).parents[1] / "escenarios" / "energia_3u.toml"
+    text = example.read_text("utf-8")
+    for old, new in (("16680", "1200"), ("3000", "300"), ("6000", "600")):
+        text = text.replace(f"= {old}", f"= {new}")
+    path = tmp_path / "energia.toml"
+    path.write_text(text.replace("= 6600", "= 900"), encoding="utf-8")
+    run_to_file(load_scenario(path), tmp_path / "energia.h5")
+    series = load_results(tmp_path / "energia.h5").series
+    modes = series["OperatingMode/index"]
+    assert modes.tolist() == [0.0] * 5 + [1.0] * 5 + [2.0] * 5 + [0.0] * 6
+    loads = np.array([2.5, 6.0, 9.0])[modes.astype(int)]
+    np.testing.assert_array_equal(series["PowerState/p_load"], loads)
+    consumed = series["EnergyBalance/consumed"]
+    assert consumed[-1] == pytest.approx(300 * (2.5 + 6.0 + 9.0 + 2.5))
+
+
 def test_file_contains_the_same_values_as_the_simulation(
     scenario_path: Path, tmp_path: Path
 ) -> None:

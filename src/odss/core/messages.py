@@ -164,3 +164,63 @@ class MagneticMoment(Message):
     """
 
     m_body: Array = field(metadata={"shape": (3,), "unit": "A·m²"})
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class OperatingMode(Message):
+    """Modo de operación del satélite, que determina su consumo.
+
+    Attributes
+    ----------
+    index
+        Posición del modo en la lista del escenario, desde cero.
+    """
+
+    index: int = field(metadata={"unit": "-"})
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class PowerState(Message):
+    """Estado del sistema de energía.
+
+    Attributes
+    ----------
+    p_gen
+        Potencia generada en este instante [W].
+    p_load
+        Potencia demandada en este instante [W].
+    energy
+        Energía de la batería [J].
+    soc
+        Estado de carga: energía entre capacidad [-].
+    """
+
+    p_gen: float = field(metadata={"unit": "W"})
+    p_load: float = field(metadata={"unit": "W"})
+    energy: float = field(metadata={"unit": "J"})
+    soc: float = field(metadata={"unit": "-"})
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class EnergyBalance(Message):
+    """Energía acumulada desde el inicio de la simulación.
+
+    Attributes
+    ----------
+    generated
+        Energía que generan los paneles [J].
+    consumed
+        Energía que demandan las cargas, cubierta o no [J].
+    lost
+        Pérdidas de carga y descarga de la batería [J].
+    discarded
+        Generación que no cabe en la batería [J].
+    deficit
+        Demanda no cubierta [J].
+    """
+
+    generated: float = field(metadata={"unit": "J"})
+    consumed: float = field(metadata={"unit": "J"})
+    lost: float = field(metadata={"unit": "J"})
+    discarded: float = field(metadata={"unit": "J"})
+    deficit: float = field(metadata={"unit": "J"})

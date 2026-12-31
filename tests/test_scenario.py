@@ -16,11 +16,12 @@ from odss.core.bus import Bus
 from odss.core.constants import R_EARTH
 from odss.core.elements import state_to_elements
 from odss.core.integrators import DOP853, RK4
-from odss.core.messages import AttitudeState, MagneticField, OrbitState
+from odss.core.messages import AttitudeState, MagneticField, OrbitState, PowerState
 from odss.core.time import tt_from_utc
 from odss.models.atmosphere import ExponentialAtmosphere, Layer
 from odss.models.drag import Drag
 from odss.models.orbit import OrbitDynamics
+from odss.models.power import Battery
 from odss.models.srp import SolarPressure
 
 EXAMPLES = sorted((Path(__file__).parents[1] / "escenarios").glob("*.toml"))
@@ -274,6 +275,89 @@ def test_control_is_read(tmp_path: Path) -> None:
 def test_invalid_control_is_explained(tmp_path: Path, text: str, error: str) -> None:
     with pytest.raises(ScenarioError, match=error):
         load_scenario(write(tmp_path, MINIMAL + text))
+
+
+SLOW = ATTITUDE.replace("[4, 0, 180]", "[0.3, 0, 0.4]")
+POWER = """\
+[energia]
+capacidad_wh = 40
+carga_inicial = 0.5
+carga_minima = 0.2
+eficiencia_carga = 0.9
+eficiencia_descarga = 0.8
+modo_inicial = "normal"
+[energia.modos_w]
+seguro = 1
+normal = 3
+[[energia.cambios]]
+tiempo_s = 120
+modo = "seguro"
+[[energia.paneles]]
+normal = [0, 3, 4]
+area_m2 = 0.02
+eficiencia = 0.3
+"""
+
+
+def test_power_is_read_and_simulated(tmp_path: Path) -> None:
+    scenario = load_scenario(write(tmp_path, MINIMAL + SLOW + POWER))
+    power = scenario.power
+    assert power is not None
+    assert power.battery == Battery(144e3, 28.8e3, 0.9, 0.8)
+    assert power.initial_energy == 72e3
+    assert power.modes == (("seguro", 1.0), ("normal", 3.0))
+    assert power.schedule == ((0.0, 1), (120.0, 0))
+    assert power.panels[0].normal == pytest.approx((0.0, 0.6, 0.8))
+    loads: list[float] = []
+
+    def record(_: float, bus: Bus) -> None:
+        loads.append(bus.latest(PowerState).p_load)
+
+    scenario.simulation().run(record)
+    assert loads == [3.0] + [1.0] * 5
+
+
+def test_mode_changes_are_optional(tmp_path: Path) -> None:
+    start, end = POWER.index("[[energia.cambios]]"), POWER.index("[[energia.paneles]]")
+    text = MINIMAL + SLOW + POWER[:start] + POWER[end:]
+    power = load_scenario(write(tmp_path, text)).power
+    assert power is not None
+    assert power.schedule == ((0.0, 1),)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "error"),
+    [
+        ("carga_inicial = 0.5", "carga_inicial = 0.1", "mayor o igual a 0.2"),
+        ("carga_minima = 0.2", "carga_minima = 1", "energia.carga_minima"),
+        ("capacidad_wh = 40", "capacidad_wh = 0", "energia.capacidad_wh"),
+        ("eficiencia_carga = 0.9", "", "Falta energia.eficiencia_carga"),
+        ('modo_inicial = "normal"', 'modo_inicial = "otro"', "seguro, normal"),
+        ("seguro = 1", "seguro = -1", "energia.modos_w.seguro"),
+        ('modo = "seguro"', 'modo = "otro"', r"energia.cambios\[1\].modo"),
+        ("tiempo_s = 120", "tiempo_s = 90", "múltiplo de simulacion.intervalo_s"),
+        ("tiempo_s = 120", "tiempo_s = 0", "debe ser mayor que 0"),
+        ("tiempo_s = 120", "tiempo_s = 660", "debe ser menor o igual a 600"),
+        ("tiempo_s = 120", "tiempo = 120", "Falta energia.cambios"),
+        ("[0, 3, 4]", "[0, 0, 0]", r"paneles\[1\].normal no puede ser el vector nulo"),
+        ("area_m2 = 0.02", "area = 0.02", r"Falta energia.paneles\[1\].area_m2"),
+        ("[[energia.paneles]]", "[energia.paneles]", r"\[\[energia.paneles\]\]"),
+        ("[energia.modos_w]", "[energia.modos]", "Falta energia.modos_w"),
+    ],
+)
+def test_invalid_power_is_explained(
+    tmp_path: Path, old: str, new: str, error: str
+) -> None:
+    assert old in POWER
+    with pytest.raises(ScenarioError, match=error):
+        load_scenario(write(tmp_path, MINIMAL + SLOW + POWER.replace(old, new)))
+
+
+def test_power_needs_a_slow_enough_attitude(tmp_path: Path) -> None:
+    with pytest.raises(ScenarioError, match="necesita también la sección .actitud."):
+        load_scenario(write(tmp_path, MINIMAL + POWER))
+    with pytest.raises(ScenarioError, match="demasiado largo para la energía"):
+        load_scenario(write(tmp_path, MINIMAL + ATTITUDE + POWER))
 
 
 def test_custom_eop_file_is_relative_to_the_scenario(tmp_path: Path) -> None:

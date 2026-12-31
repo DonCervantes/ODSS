@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-4.1 a T-4.3: la irradiancia depende de la distancia al Sol. Se añaden el modo de operación, los términos del balance y los límites del modelo de energía (secciones 4.2, 4.5 y 6.5).
 - T-3.7: reporte de validación de actitud, con las métricas de T-7.4 y un generador que servirá para los demás casos (T-7.5). Se añade Matplotlib como dependencia.
 - T-3.6: Basilisk se usa como referencia externa, con un generador en `tools/`, en lugar de un adaptador dentro del paquete. Se añade el paso recomendado de RK4 con rotación (sección 4.3).
 - D-21: el tiempo objetivo de VAL-ACT-01 es de 2 órbitas.
@@ -238,6 +239,7 @@ src/odss/
 │   ├── drag.py        # Arrastre atmosférico
 │   ├── srp.py         # Presión de radiación solar y sombra
 │   ├── third_body.py  # Sol y Luna
+│   ├── power.py       # Paneles solares y batería
 │   ├── magnetic.py    # Campo magnético (dipolo, luego IGRF)
 │   └── ephemeris.py   # Posición del Sol y la Luna
 ├── subsystems/
@@ -285,7 +287,9 @@ Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo d
 | `MagneticField` | `t`, `b_eci[3]`, `b_body[3]` | Campo magnético |
 | `MomentCommand` | `t`, `m_body[3]`, momento solicitado | Control de actitud |
 | `MagneticMoment` | `t`, `m_body[3]`, momento aplicado | Actuador magnético |
-| `PowerState` | `t`, `P_gen`, `P_load`, `SoC` | Energía |
+| `OperatingMode` | `t`, `index`, modo de operación | Eventos programados |
+| `PowerState` | `t`, `p_gen`, `p_load`, `energy`, `soc` | Energía |
+| `EnergyBalance` | `t`, `generated`, `consumed`, `lost`, `discarded`, `deficit`, acumulados | Energía |
 | `ThermalState` | `t`, `T_nodes[n]` | Térmico |
 | `LinkBudget` | `t`, `elevation`, `range`, `C_N0`, `Eb_N0` | Comunicaciones |
 
@@ -354,7 +358,7 @@ Se recomienda que el satélite gire como máximo 5° por paso. DOP853 ajusta el 
 
 **Actitud.** El estado se integra como cuaterniones y velocidad angular. El par total es la suma del par magnético y de los pares externos configurados. El cuaternión se normaliza al publicarlo. El actuador limita la magnitud del vector $\mathbf{m}$, no cada eje, y alcanza al instante el momento solicitado.
 
-**Energía.** La potencia generada es la suma de las superficies solares iluminadas. La batería se integra con límites de carga y descarga.
+**Energía.** La potencia generada es la suma de las superficies solares iluminadas. La batería se integra con límites de carga y descarga. El consumo depende del modo de operación, que cambia con eventos programados en el escenario. El actuador magnético no descuenta su consumo: debe incluirse en los modos.
 
 **Térmico.** Cada nodo es una masa concentrada con capacidad térmica, conductancias a otros nodos e intercambio radiativo con el entorno.
 
@@ -684,13 +688,15 @@ $$
 P_{gen,i} = \eta_i\,A_i\,G\,\max(0,\cos\theta_i)\,\nu
 $$
 
-donde $\eta_i$ es la eficiencia, $A_i$ el área, $G$ la irradiancia solar (aprox. 1361 W/m²), $\theta_i$ el ángulo entre la normal de la superficie y el Sol, y $\nu$ la función de sombra.
+donde $\eta_i$ es la eficiencia, $A_i$ el área, $G$ la irradiancia solar (1361 W/m² a 1 ua, con el inverso del cuadrado de la distancia), $\theta_i$ el ángulo entre la normal de la superficie y el Sol, y $\nu$ la función de sombra.
 
 Potencia total generada:
 
 $$
 P_{gen} = \sum_i P_{gen,i}
 $$
+
+La energía de cada intervalo es el promedio de la potencia sin sombra en sus extremos, por la fracción iluminada. Si el satélite gira mucho por intervalo, ese promedio pierde precisión: con 15 grados, el error de un panel es menor a 1 %, y el escenario rechaza más de 45 grados. Los paneles no se dan sombra entre ellos.
 
 Balance de batería, con eficiencia de carga y descarga:
 
@@ -823,7 +829,7 @@ $$
 | VAL-COM-02 | Visibilidad de una estación | Orekit o GMAT | Inicio y fin del pase | Menor a 1 s |
 | BM-01 | Rendimiento: una órbita a 400 km | Medición propia | Tiempo de cómputo | < 10 s (meta) |
 
-**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`.
+**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`. En VAL-EPS-01, la energía de una órbita difiere del cálculo manual en 0,01 %, con ángulos beta de 0, 40 y 80 grados.
 
 **Reporte de validación:** cada caso produce un reporte con modelo, supuestos, configuración, métricas, gráficas y resultado, con el número de ejecución y la semilla usada. El número de ejecución es una huella de la configuración y las versiones, así que dos ejecuciones iguales tienen el mismo.
 
