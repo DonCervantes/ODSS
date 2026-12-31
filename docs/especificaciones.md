@@ -58,6 +58,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-1.3: módulo `quaternion.py` separado de `frames.py`.
 - T-1.5: criterio corregido, porque la tolerancia no limita el error acumulado.
 - T-1.6: los canales del bus se identifican por el tipo del mensaje, no por texto, y se elimina el campo `frame`.
+- T-1.7: `reset` sustituye a `configure`, y se documentan las reglas del planificador.
 - T-1.10: serie de EOP incluida y tolerancia frente a Orekit.
 
 **Versión 0.2**
@@ -242,11 +243,13 @@ Cada modelo o subsistema implementa una interfaz mínima:
 ```python
 class Subsystem(Protocol):
     name: str
-    def configure(self, cfg: dict) -> None: ...
     def inputs(self) -> set[type[Message]]: ...   # mensajes que consume
     def outputs(self) -> set[type[Message]]: ...  # mensajes que publica
+    def reset(self, bus: Bus, rng: Generator) -> None: ...  # estado inicial
     def step(self, t: float, bus: Bus) -> None: ...
 ```
+
+La configuración se pasa al constructor, así que no existen subsistemas a medio configurar. La dinámica continua (órbita y actitud) tiene su propia interfaz, `Dynamics`: entrega la derivada de cada intervalo con los comandos ya fijos.
 
 Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo del mensaje identifica el canal, y el marco de cada campo queda fijado por su nombre y su documentación. Cada mensaje se define al implementar su subsistema:
 
@@ -395,21 +398,26 @@ sequenceDiagram
     participant S as Subsistemas
     participant O as Salida
 
-    P->>I: avanzar al siguiente paso t+Δt
-    I->>M: evaluar fuerzas y pares en t
+    P->>B: publicar estado dinámico y eventos en t
+    P->>S: ejecutar en orden
+    S->>B: leer entradas y publicar salidas y comandos
+    P->>O: registrar si t cumple el paso de salida
+    P->>I: integrar hasta t+Δt con comandos constantes
+    I->>M: evaluar fuerzas y pares
     M-->>I: aceleración, par
     I-->>P: nuevo estado
-    P->>B: publicar OrbitState y AttitudeState
-    B->>S: entregar mensajes
-    S-->>B: publicar estados de subsistema
-    P->>O: registrar si t cumple el paso de salida
 ```
 
 ### 5.3 Reglas del backend
 
 - Los modelos físicos son funciones puras: no conocen a los subsistemas ni al bus. El integrador los llama en cada evaluación.
 - Solo el planificador publica los estados orbital y de actitud, y únicamente cuando el paso fue aceptado.
+- Órbita y actitud se integran juntas en un solo vector de estado.
 - El control es discreto: el comando magnético se mantiene constante entre pasos de control.
+- Los subsistemas se ejecutan en cada intervalo, en un orden calculado a partir de los mensajes que consumen y publican. Un ciclo, una entrada sin productor o un mensaje con dos productores dan un error antes de simular.
+- Un subsistema solo puede leer y publicar los mensajes que declara, y debe publicar todas sus salidas en cada intervalo. Si no lo hace, la simulación se detiene.
+- Los eventos son mensajes programados. Se publican en el primer intervalo que empieza en su tiempo o después.
+- Cada subsistema recibe un generador aleatorio propio, derivado de la semilla y de su nombre.
 - Los subsistemas no modifican el estado orbital directamente. Solo proponen comandos, como el momento magnético.
 - La salida se escribe por lotes para evitar cuellos de botella.
 - Los errores de configuración se detectan antes de iniciar la simulación.

@@ -97,6 +97,11 @@ class DOP853:
     rtol, atol
         Tolerancias relativa y absoluta. Limitan el error estimado de cada paso,
         no el error acumulado. ``atol`` puede ser un valor por componente.
+    first_step
+        Primer paso que se intenta [s], limitado al intervalo por integrar. Si es
+        demasiado grande se rechaza y se reduce, así que no afecta la precisión.
+        Conviene fijarlo al intervalo de control: sin él, cada intervalo gasta
+        evaluaciones en buscar un paso inicial. Por defecto lo estima SciPy.
 
     References
     ----------
@@ -105,6 +110,7 @@ class DOP853:
 
     rtol: float
     atol: float | tuple[float, ...]
+    first_step: float | None = None
 
     def __post_init__(self) -> None:
         # SciPy aumenta en silencio las tolerancias relativas menores a esta.
@@ -114,14 +120,25 @@ class DOP853:
         atol = np.asarray(self.atol)
         if not (np.isfinite(atol).all() and (atol > 0.0).all()):
             raise ValueError("atol debe ser finita y positiva")
+        if self.first_step is not None and not 0.0 < self.first_step < math.inf:
+            raise ValueError("first_step debe ser finito y positivo")
 
     def integrate(
         self, f: Derivative, t0: float, y0: ArrayLike, times: ArrayLike
     ) -> Array:
         """Integrar; ver `Integrator.integrate`."""
         y, outputs = _validate(t0, y0, times)
+        first_step = self.first_step
+        if first_step is not None:
+            first_step = min(first_step, outputs[-1] - t0)
         solver = scipy_integrate.DOP853(
-            _checked(f), t0, y, outputs[-1], rtol=self.rtol, atol=self.atol
+            _checked(f),
+            t0,
+            y,
+            outputs[-1],
+            rtol=self.rtol,
+            atol=self.atol,
+            first_step=first_step,
         )
         result = np.empty((len(outputs), len(y)))
         row = 0
