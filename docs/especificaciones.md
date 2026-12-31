@@ -67,7 +67,8 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
-- T-3.6: Basilisk se usa como referencia externa, con un generador en `tools/`, en lugar de un adaptador dentro del paquete. Se añaden el paso recomendado de RK4 con rotación (sección 4.3) y los resultados (sección 7).
+- T-3.7: reporte de validación de actitud, con las métricas de T-7.4 y un generador que servirá para los demás casos (T-7.5). Se añade Matplotlib como dependencia.
+- T-3.6: Basilisk se usa como referencia externa, con un generador en `tools/`, en lugar de un adaptador dentro del paquete. Se añade el paso recomendado de RK4 con rotación (sección 4.3).
 - D-21: el tiempo objetivo de VAL-ACT-01 es de 2 órbitas.
 - T-3.5: la sección 6.4 incluye el límite del intervalo de control y los tiempos de frenado medidos.
 - T-3.3 y T-3.4: el dipolo está inclinado y gira con la Tierra. Usa IGRF-14, época 2025, en lugar de IGRF-13, época 2020, porque los datos de orientación terrestre incluidos son de 2024 y 2025.
@@ -251,7 +252,7 @@ src/odss/
 │   ├── results.py     # Resultados en HDF5
 │   └── reports.py     # Gráficas y reportes
 ├── validation/
-│   ├── cases/         # Casos de referencia
+│   ├── attitude.py    # Casos de actitud frente a Basilisk
 │   ├── metrics.py     # RMS, máximo, percentiles
 │   └── compare.py     # Comparadores contra referencias
 └── cli.py             # Interfaz de línea de comandos
@@ -822,18 +823,9 @@ $$
 | VAL-COM-02 | Visibilidad de una estación | Orekit o GMAT | Inicio y fin del pase | Menor a 1 s |
 | BM-01 | Rendimiento: una órbita a 400 km | Medición propia | Tiempo de cómputo | < 10 s (meta) |
 
-**Resultados frente a Basilisk 2.13.0.** Mismo 3U, a 400 km y 51,6°, sin J2, desde 10 °/s. Basilisk calcula por su cuenta la órbita, la rotación, el campo dipolar y el par:
+**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`.
 
-| Caso | Duración | Diferencia máxima de actitud |
-|---|---|---|
-| Rotación libre | 1 órbita | menos de $10^{-5}$ grados |
-| Momento magnético constante | 1 órbita | 0,0006° |
-| Frenado con B-dot (VAL-ACT-02) | 1 órbita | 0,017° |
-| Frenado con B-dot | 2 órbitas | 0,066° |
-
-En VAL-ACT-01, los dos simuladores terminan a 0,122 °/s. En estos casos ambos usan el mismo modelo de campo, así que la comparación valida la implementación, no la aproximación del dipolo.
-
-**Reporte de validación:** cada caso produce un reporte con modelo, supuestos, configuración, métricas, gráficas y resultado, con el número de ejecución y la semilla usada.
+**Reporte de validación:** cada caso produce un reporte con modelo, supuestos, configuración, métricas, gráficas y resultado, con el número de ejecución y la semilla usada. El número de ejecución es una huella de la configuración y las versiones, así que dos ejecuciones iguales tienen el mismo.
 
 ---
 
