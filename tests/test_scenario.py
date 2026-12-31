@@ -551,3 +551,52 @@ def test_invalid_files_are_explained(
 def test_errors_name_the_file(tmp_path: Path) -> None:
     with pytest.raises(ScenarioError, match=re.escape("prueba.toml: Falta version")):
         load_scenario(write(tmp_path, ""))
+
+
+STATION = """\
+[[estaciones]]
+nombre = "CU"
+latitud_deg = 19.33
+longitud_deg = -99.18
+altura_m = 2280
+elevacion_minima_deg = 10
+"""
+
+
+def test_ground_stations_are_read(tmp_path: Path) -> None:
+    other = STATION.replace("CU", "Otra").replace("19.33", "-90")
+    scenario = load_scenario(write(tmp_path, MINIMAL + STATION + other))
+    first, second = scenario.stations
+    assert (first.name, second.name) == ("CU", "Otra")
+    assert first.latitude == pytest.approx(math.radians(19.33))
+    assert first.longitude == pytest.approx(math.radians(-99.18))
+    assert first.height == 2280.0
+    assert first.min_elevation == pytest.approx(math.radians(10))
+    assert load_scenario(write(tmp_path, MINIMAL)).stations == ()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "error"),
+    [
+        ("19.33", "91", r"estaciones\[1\].latitud_deg"),
+        ("-99.18", "-181", r"estaciones\[1\].longitud_deg"),
+        ("2280", "22800", r"estaciones\[1\].altura_m"),
+        ("minima_deg = 10", "minima_deg = 90", r"estaciones\[1\].elevacion_minima_deg"),
+        ("minima_deg = 10", "minima_deg = 10\nantena = 1", "antena"),
+        ("altura_m = 2280", "", r"Falta estaciones\[1\].altura_m"),
+    ],
+)
+def test_invalid_stations_are_explained(
+    tmp_path: Path, old: str, new: str, error: str
+) -> None:
+    assert old in STATION
+    with pytest.raises(ScenarioError, match=error):
+        load_scenario(write(tmp_path, MINIMAL + STATION.replace(old, new)))
+
+
+def test_stations_need_unique_names_and_frequent_outputs(tmp_path: Path) -> None:
+    with pytest.raises(ScenarioError, match="'CU' está repetido"):
+        load_scenario(write(tmp_path, MINIMAL + STATION + STATION))
+    text = re.sub(r"salida_s = .*", "salida_s = 600", MINIMAL) + STATION
+    with pytest.raises(ScenarioError, match="salida_s = 600 debe ser menor"):
+        load_scenario(write(tmp_path, text))

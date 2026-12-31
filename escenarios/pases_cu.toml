@@ -1,0 +1,31 @@
+# Escenario de ejemplo: pases de un satélite sobre dos estaciones terrenas durante un
+# día. Los campos comunes se explican en heliosincrona_500km.toml.
+
+version = 1
+
+[simulacion]
+inicio = 2025-03-01T00:00:00Z
+duracion_s = 86400
+intervalo_s = 60
+salida_s = 60                  # Con estaciones, 120 como máximo.
+
+[orbita]
+altitud_km = 500
+inclinacion_deg = 97.4
+raan_deg = 120
+
+# Un bloque por estación, con coordenadas geodésicas WGS84. La altura se mide sobre el
+# elipsoide. La elevación mínima descarta los pases que tapan edificios o cerros.
+[[estaciones]]
+nombre = "Ciudad Universitaria"  # Coordenadas aproximadas.
+latitud_deg = 19.33
+longitud_deg = -99.18
+altura_m = 2280
+elevacion_minima_deg = 10
+
+[[estaciones]]
+nombre = "Svalbard"            # Cerca del polo, ve casi todas las órbitas polares.
+latitud_deg = 78.23
+longitud_deg = 15.39
+altura_m = 450
+elevacion_minima_deg = 5
