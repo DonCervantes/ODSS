@@ -24,7 +24,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - **Requisitos:** `REQ-<área>-<número>`. Áreas: SYS (sistema), ORB (órbita), ACT (actitud), EPS (energía), THM (térmico), COM (comunicaciones), VAL (validación), NFR (no funcionales).
 - **Tickets:** `T-<épica>.<número>`.
 - **Valores marcados como "propuesto"** son metas de diseño que se confirmarán con la validación. No son resultados medidos.
-- **Unidades:** SI en todo el sistema. Ángulos en radianes internamente, en grados solo en salidas y reportes.
+- **Unidades:** SI en todo el sistema. Ángulos en radianes internamente y en los archivos de resultados, que indican la unidad de cada serie; en grados solo en escenarios y reportes.
 - **Marcos de referencia:** ECI (inercial geocéntrico) para la dinámica, ECEF (terrestre) para las estaciones, y cuerpo (B) para la actitud.
 
 ### 0.2 Registro de decisiones
@@ -65,6 +65,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-1.11: ticket nuevo para cubrir REQ-ORB-005. Los ángulos se guardan en radianes.
 - T-1.10: serie de EOP incluida y tolerancia frente a Orekit.
 
 **Versión 0.2**
@@ -226,6 +227,7 @@ src/odss/
 │   ├── magnetic.py    # Campo magnético (dipolo, luego IGRF)
 │   └── ephemeris.py   # Posición del Sol y la Luna
 ├── subsystems/
+│   ├── orbit_products.py  # Órbita en ECEF y elementos orbitales
 │   ├── attitude.py    # Dinámica de actitud y cuaterniones
 │   ├── adcs.py        # Control B-dot
 │   ├── eps.py         # Energía
@@ -253,6 +255,7 @@ class Subsystem(Protocol):
     name: str
     def inputs(self) -> set[type[Message]]: ...   # mensajes que consume
     def outputs(self) -> set[type[Message]]: ...  # mensajes que publica
+    def validate(self, t0: float, end: float) -> None: ...  # antes de simular
     def reset(self, bus: Bus, rng: Generator) -> None: ...  # estado inicial
     def step(self, t: float, bus: Bus) -> None: ...
 ```
@@ -264,6 +267,8 @@ Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo d
 | Mensaje | Campos principales | Publicado por |
 |---|---|---|
 | `OrbitState` | `t`, `r_eci[3]`, `v_eci[3]` | Dinámica orbital |
+| `EarthFixedState` | `t`, `r_ecef[3]`, `v_ecef[3]` | Productos orbitales |
+| `OsculatingElements` | `t`, `a`, `e`, `i`, `raan`, `argp`, `nu` | Productos orbitales |
 | `AttitudeState` | `t`, `q[4]`, `omega[3]`, con `q` de ECI a cuerpo | Actitud |
 | `MagneticField` | `t`, `B_body[3]`, `B_eci[3]` | Actitud, a partir del modelo de campo |
 | `PowerState` | `t`, `P_gen`, `P_load`, `SoC` | Energía |
@@ -858,6 +863,11 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 - Descripción: lectura de UT1-UTC y movimiento polar del IERS, con la serie EOP 20 C04 de 2024 y 2025 incluida en el paquete para que las simulaciones sean reproducibles. Se omiten las mareas subdiarias, de unos centímetros.
 - Criterios de aceptación: matriz de GCRF a ITRF igual a la de Orekit con los mismos EOP, con tolerancia de $3 \times 10^{-10}$ rad (unos 2 mm en órbita baja); una fecha fuera del archivo produce un error claro.
 - Dependencias: T-1.2.
+
+**T-1.11 Salidas orbitales derivadas**
+- Descripción: posición y velocidad en ECEF, y elementos osculadores, en cada intervalo y en el archivo de resultados.
+- Criterios de aceptación: REQ-ORB-005; diferencia con Orekit menor a 5 mm en posición y $10^{-9}$ rad en los ángulos.
+- Dependencias: T-1.3, T-1.9, T-2.3.
 
 ### Épica E2. Dinámica orbital (Semestre 1 y 2)
 

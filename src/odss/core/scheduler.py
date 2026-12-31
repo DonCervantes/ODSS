@@ -41,6 +41,10 @@ class Subsystem(Protocol):
         """Tipos de mensaje que publica."""
         ...
 
+    def validate(self, t0: float, end: float) -> None:
+        """Lanzar `ValueError` si no se puede simular de ``t0`` a ``end``."""
+        ...
+
     def reset(self, bus: Bus, rng: np.random.Generator) -> None:
         """Volver al estado inicial, antes de cada ejecución.
 
@@ -154,6 +158,8 @@ class Simulation:
                 )
         execution_order(self.dynamics, self.subsystems, self.events)
         self.dynamics.validate(self.t0, end)
+        for subsystem in self.subsystems:
+            subsystem.validate(self.t0, end)
         y0 = np.array(self.y0, dtype=np.float64)
         published = {type(message) for message in self.dynamics.messages(self.t0, y0)}
         if published != self.dynamics.outputs():

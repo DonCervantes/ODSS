@@ -23,6 +23,7 @@ from odss.core.integrators import DOP853, RK4, Integrator
 from odss.core.scheduler import Simulation
 from odss.core.time import tt_from_utc
 from odss.models.orbit import OrbitDynamics
+from odss.subsystems.orbit_products import OrbitProducts
 
 FORMAT_VERSION = 1
 MIN_ALTITUDE = 100e3
@@ -76,7 +77,7 @@ class Scenario:
             dynamics=OrbitDynamics(j2=self.j2, eop=self.eop),
             y0=np.concatenate(elements_to_state(self.elements)),
             integrator=self.integrator,
-            subsystems=[],
+            subsystems=[OrbitProducts(self.eop)],
             t0=tt_from_utc(self.start),
             duration=self.duration,
             step=self.step,

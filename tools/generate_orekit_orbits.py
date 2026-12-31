@@ -7,6 +7,7 @@ No forma parte de la CI porque necesita Java. Ejecutar desde la raíz:
 
 import json
 import math
+from typing import Any
 
 import orekit_setup
 
@@ -45,12 +46,22 @@ def main() -> None:
     from org.hipparchus.ode.nonstiff import DormandPrince853Integrator
     from org.orekit.forces.gravity import J2OnlyPerturbation
     from org.orekit.frames import FramesFactory
-    from org.orekit.orbits import CartesianOrbit, OrbitType
+    from org.orekit.orbits import (
+        CartesianOrbit,
+        KeplerianOrbit,
+        OrbitType,
+        PositionAngleType,
+    )
     from org.orekit.propagation import SpacecraftState
     from org.orekit.propagation.numerical import NumericalPropagator
     from org.orekit.utils import PVCoordinates
 
+    def components(pv: Any) -> list[float]:
+        r, v = pv.getPosition(), pv.getVelocity()
+        return [r.getX(), r.getY(), r.getZ(), v.getX(), v.getY(), v.getZ()]
+
     gcrf = FramesFactory.getGCRF()
+    itrf = orekit_setup.itrf()
     start = orekit_setup.absolute_date(START)
     cases = []
     for name, altitude, inclination, node in ORBITS:
@@ -61,19 +72,35 @@ def main() -> None:
         propagator = NumericalPropagator(integrator)
         propagator.setOrbitType(OrbitType.CARTESIAN)
         propagator.setMu(MU_EARTH)
-        propagator.addForceModel(
-            J2OnlyPerturbation(MU_EARTH, R_EARTH, J2, orekit_setup.itrf())
-        )
+        propagator.addForceModel(J2OnlyPerturbation(MU_EARTH, R_EARTH, J2, itrf))
         propagator.setInitialState(
             SpacecraftState(CartesianOrbit(pv, gcrf, start, MU_EARTH))
         )
-        states = []
+        states, fixed, elements = [], [], []
         for hour in range(1, HOURS + 1):
             state = propagator.propagate(start.shiftedBy(3600.0 * hour))
-            pv = state.getPVCoordinates(gcrf)
-            r, v = pv.getPosition(), pv.getVelocity()
-            states.append([r.getX(), r.getY(), r.getZ(), v.getX(), v.getY(), v.getZ()])
-        cases.append({"name": name, "initial": y0, "hourly": states})
+            states.append(components(state.getPVCoordinates(gcrf)))
+            fixed.append(components(state.getPVCoordinates(itrf)))
+            orbit = KeplerianOrbit(state.getOrbit())
+            elements.append(
+                [
+                    orbit.getA(),
+                    orbit.getE(),
+                    orbit.getI(),
+                    orbit.getRightAscensionOfAscendingNode(),
+                    orbit.getPerigeeArgument(),
+                    orbit.getAnomaly(PositionAngleType.TRUE),
+                ]
+            )
+        cases.append(
+            {
+                "name": name,
+                "initial": y0,
+                "hourly": states,
+                "hourly_itrf": fixed,
+                "hourly_elements": elements,
+            }
+        )
     data = {"source": orekit_setup.SOURCE, "start": START, "cases": cases}
     OUTPUT.write_text(
         json.dumps(data, indent=1, ensure_ascii=False) + "\n",

@@ -71,6 +71,9 @@ class Fake:
     def outputs(self) -> MessageTypes:
         return self.produces
 
+    def validate(self, t0: float, end: float) -> None:
+        pass
+
     def reset(self, bus: Bus, rng: np.random.Generator) -> None:
         self.rng = rng
 

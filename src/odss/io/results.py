@@ -9,6 +9,8 @@ Estructura::
     /t                      tiempos de salida [s TT desde J2000]
     /OrbitState/r_eci       un grupo por mensaje y una serie por campo
     /OrbitState/v_eci
+    /EarthFixedState/...    posición y velocidad en ECEF
+    /OsculatingElements/... elementos orbitales, en metros y radianes
 """
 
 import json
