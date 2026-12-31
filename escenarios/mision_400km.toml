@@ -1,0 +1,181 @@
+# Órbita de referencia de 400 km y 51.6 grados: la de la Estación Espacial
+# Internacional, desde donde se despliegan muchos CubeSats. Es la de más arrastre de
+# las tres.
+#
+# Los tres archivos mision_*.toml simulan el mismo satélite durante un día, con todos
+# los subsistemas, y solo cambian la órbita. Los campos se explican en
+# heliosincrona_500km.toml, giro_libre_3u.toml, energia_3u.toml, termico_3u.toml y
+# pases_cu.toml.
+#
+# Los valores son típicos de un 3U, no los de un satélite concreto. El satélite gira
+# libremente, sin control. El consumo es constante, y no aumenta al transmitir.
+
+version = 1
+
+[simulacion]
+inicio = 2025-03-01T00:00:00Z
+duracion_s = 86400
+intervalo_s = 10
+salida_s = 60
+
+[orbita]
+altitud_km = 400
+inclinacion_deg = 51.6
+raan_deg = 30
+
+[fuerzas]
+arrastre = true
+presion_solar = true
+gravedad_sol = true
+gravedad_luna = true
+
+[satelite]
+masa_kg = 4.0
+area_arrastre_m2 = 0.039
+area_solar_m2 = 0.039
+inercia_kg_m2 = [0.041, 0.042, 0.0067]
+
+[actitud]
+velocidad_angular_deg_s = [0.1, 0.2, 0.5]
+
+[energia]
+capacidad_wh = 43              # Cuatro celdas 18650, como la GomSpace BP4.
+# Estado de carga, de 0 a 1. En el mínimo, la batería deja de entregar energía.
+carga_inicial = 0.8
+carga_minima = 0.3
+eficiencia_carga = 0.95
+eficiencia_descarga = 0.95
+modo_inicial = "reposo"
+
+[energia.modos_w]              # Un solo modo durante todo el día.
+reposo = 2.5
+
+# Un bloque por panel. La normal apunta hacia fuera, en ejes del cuerpo.
+# El área es la de siete celdas de 30 cm². La eficiencia es la de la celda, 0.30, por
+# 0.9 por su temperatura y el convertidor.
+[[energia.paneles]]
+normal = [1, 0, 0]
+area_m2 = 0.021
+eficiencia = 0.27
+
+[[energia.paneles]]
+normal = [-1, 0, 0]
+area_m2 = 0.021
+eficiencia = 0.27
+
+[[energia.paneles]]
+normal = [0, 1, 0]
+area_m2 = 0.021
+eficiencia = 0.27
+
+[[energia.paneles]]
+normal = [0, -1, 0]
+area_m2 = 0.021
+eficiencia = 0.27
+
+[termico]
+# Promedios globales, que se usan si no se indican otros. Con cero se apagan.
+albedo = 0.29                  # Fracción de la luz solar que refleja la Tierra.
+infrarrojo_tierra_w_m2 = 239.7
+
+# Un bloque por nodo. Las capacidades suman 3600 J/K: 4 kg por 900 J/(kg K), como el
+# aluminio. El calor interno es constante y suma 2.5 W, el consumo en reposo.
+#
+# Los límites de temperatura son opcionales y no cambian la simulación: el reporte
+# avisa cuando un nodo sale de ellos.
+[[termico.nodos]]
+nombre = "paneles"
+capacidad_termica_j_k = 700
+temperatura_inicial_c = 20
+temperatura_minima_c = -40     # Supuesto.
+temperatura_maxima_c = 85
+
+# Un bloque por superficie del nodo anterior. La normal apunta hacia fuera, en ejes
+# del cuerpo. La absortividad promedia las celdas y el resto de la cara. En una celda
+# se descuenta la luz que convierte en electricidad: 0.91 por (1 - 0.30) = 0.64.
+[[termico.nodos.superficies]]
+normal = [1, 0, 0]
+area_m2 = 0.034
+absortividad = 0.70
+emisividad = 0.85
+
+[[termico.nodos.superficies]]
+normal = [-1, 0, 0]
+area_m2 = 0.034
+absortividad = 0.70
+emisividad = 0.85
+
+[[termico.nodos.superficies]]
+normal = [0, 1, 0]
+area_m2 = 0.034
+absortividad = 0.70
+emisividad = 0.85
+
+[[termico.nodos.superficies]]
+normal = [0, -1, 0]
+area_m2 = 0.034
+absortividad = 0.70
+emisividad = 0.85
+
+[[termico.nodos]]
+nombre = "estructura"          # Incluye la electrónica.
+capacidad_termica_j_k = 2640
+temperatura_inicial_c = 20
+temperatura_minima_c = -30     # Supuesto, para la electrónica.
+temperatura_maxima_c = 85
+calor_interno_w = 2.3
+
+[[termico.nodos.superficies]]
+normal = [0, 0, 1]
+area_m2 = 0.01
+absortividad = 0.70
+emisividad = 0.85
+
+[[termico.nodos.superficies]]
+normal = [0, 0, -1]
+area_m2 = 0.01
+absortividad = 0.70
+emisividad = 0.85
+
+[[termico.nodos]]
+nombre = "bateria"             # Nodo interno: sin superficies exteriores.
+capacidad_termica_j_k = 260
+temperatura_inicial_c = 20
+# Límites para cargar una celda de litio (ficha GomSpace NanoPower Battery 3500 mAh).
+# Al descargar admite de -20 a 60, pero la batería se carga en todas las órbitas.
+temperatura_minima_c = 0
+temperatura_maxima_c = 45
+calor_interno_w = 0.2
+
+# Calor que pasa entre dos nodos por cada grado de diferencia.
+[[termico.conductancias]]
+nodo_a = "paneles"
+nodo_b = "estructura"
+conductancia_w_k = 1.0
+
+[[termico.conductancias]]
+nodo_a = "estructura"
+nodo_b = "bateria"
+conductancia_w_k = 0.2
+
+[[estaciones]]
+nombre = "Ciudad Universitaria"  # Coordenadas aproximadas.
+latitud_deg = 19.33
+longitud_deg = -99.18
+altura_m = 2280
+elevacion_minima_deg = 10
+# Ganancia de la antena entre la temperatura de ruido del sistema.
+# Supuesto: antena de 15 dBi y 500 K, es decir, 15 - 10 log10(500).
+g_t_db_k = -12
+
+[enlace]
+frecuencia_mhz = 437
+potencia_w = 1
+ganancia_antena_dbi = 0        # Igual en todas las direcciones.
+perdida_linea_db = 1           # Entre el transmisor y la antena. Supuesto.
+tasa_bits_s = 9600
+# Apuntamiento, 1; atmósfera, 1; polarización circular con antena lineal, 3.
+otras_perdidas_db = 5
+# En teoría, MSK coherente necesita 9.6 dB para un error por cada 100 000 bits. Se
+# añaden 2.4 dB por las imperfecciones del receptor. Supuesto.
+eb_n0_requerido_db = 12

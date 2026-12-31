@@ -23,7 +23,21 @@ uv run pytest
 
 ## Escenarios
 
-Una simulación se describe en un archivo TOML. El [ejemplo](escenarios/heliosincrona_500km.toml) explica cada campo, [otro](escenarios/giro_libre_3u.toml) añade la rotación del satélite, [un tercero](escenarios/frenado_bdot_3u.toml), el control B-dot, [otro más](escenarios/energia_3u.toml), la energía, [el siguiente](escenarios/termico_3u.toml), la temperatura, y [el último](escenarios/pases_cu.toml), las estaciones terrenas y el enlace de radio.
+Una simulación se describe en un archivo TOML. Los ejemplos están comentados:
+
+| Escenario | Qué muestra |
+| --- | --- |
+| [heliosincrona_500km](escenarios/heliosincrona_500km.toml) | Órbita. Explica todos los campos comunes. |
+| [giro_libre_3u](escenarios/giro_libre_3u.toml) | Rotación del satélite. |
+| [frenado_bdot_3u](escenarios/frenado_bdot_3u.toml) | Control B-dot. |
+| [energia_3u](escenarios/energia_3u.toml) | Paneles, batería y consumos. |
+| [termico_3u](escenarios/termico_3u.toml) | Temperatura de tres nodos. |
+| [pases_cu](escenarios/pases_cu.toml) | Estaciones terrenas y enlace de radio. |
+| [mision_400km](escenarios/mision_400km.toml) | Todos los subsistemas a 400 km y 51,6°. |
+| [mision_500km](escenarios/mision_500km.toml) | Lo mismo, en órbita heliosíncrona. |
+| [mision_600km](escenarios/mision_600km.toml) | Lo mismo, a 600 km y 10°. |
+
+[Este reporte](docs/validacion/orbitas.md) compara los tres últimos. Para diseñar una misión, conviene copiar uno de ellos y cambiar sus valores.
 
 Para simular uno:
 

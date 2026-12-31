@@ -30,3 +30,17 @@ jobs:
       - run: uv run mypy
       - run: uv run pytest
       - run: uv run mkdocs build --strict
+
+  escenarios:
+    runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: "3.13"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install uv
+      - run: uv sync --locked --no-default-groups
+      # Simula todos los ejemplos completos, cuatro a la vez.
+      - run: ls escenarios/*.toml | xargs -P 4 -n 1 uv run --no-sync odss run

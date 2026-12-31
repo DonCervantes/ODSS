@@ -10,6 +10,7 @@ nav:
       - Energía: validacion/energia.md
       - Temperatura: validacion/temperatura.md
       - Enlace de radio: validacion/enlace.md
+      - Órbitas de referencia: validacion/orbitas.md
   - API: api.md
 plugins:
   - search

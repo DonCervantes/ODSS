@@ -3,6 +3,7 @@
 import dataclasses
 import math
 import re
+import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -102,6 +103,22 @@ def test_example_shows_the_real_defaults(tmp_path: Path) -> None:
 @pytest.mark.parametrize("path", EXAMPLES, ids=lambda path: path.stem)
 def test_examples_are_valid(path: Path) -> None:
     load_scenario(path)
+
+
+def test_reference_missions_change_only_the_orbit() -> None:
+    """Las órbitas de D-14, con el mismo satélite en las tres."""
+    tables = [
+        tomllib.loads(path.read_text("utf-8"))
+        for path in EXAMPLES
+        if path.stem.startswith("mision_")
+    ]
+    orbits = [table.pop("orbita") for table in tables]
+    assert [(o["altitud_km"], o["inclinacion_deg"]) for o in orbits] == [
+        (400, 51.6),
+        (500, 97.4),
+        (600, 10.0),
+    ]
+    assert tables[0] == tables[1] == tables[2]
 
 
 def test_scenario_runs_from_the_configured_orbit(tmp_path: Path) -> None:

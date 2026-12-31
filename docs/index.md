@@ -5,4 +5,7 @@ Simulador modular de subsistemas de nanosatélites CubeSat. Está en desarrollo 
 - [Especificaciones técnicas](especificaciones.md)
 - [Validación de la actitud](validacion/actitud.md)
 - [Energía por órbita](validacion/energia.md)
+- [Temperatura](validacion/temperatura.md)
+- [Enlace de radio](validacion/enlace.md)
+- [Órbitas de referencia](validacion/orbitas.md)
 - [Referencia de la API](api.md)
