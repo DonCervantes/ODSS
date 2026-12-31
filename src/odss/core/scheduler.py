@@ -76,7 +76,7 @@ class Dynamics(Protocol):
         """Lanzar `ValueError` si no se puede simular de ``t0`` a ``end``."""
         ...
 
-    def derivative(self, bus: Bus) -> Derivative:
+    def derivative(self, bus: Bus, end: float) -> Derivative:
         """Leer los comandos y devolver la derivada para el siguiente intervalo.
 
         La función devuelta debe ser pura: los comandos quedan fijos en ella y no
@@ -196,7 +196,7 @@ class Simulation:
             if k > 0:
                 end = self.t0 + k * self.step
                 y = self.integrator.integrate(
-                    self.dynamics.derivative(dynamics_view), t, y, [end]
+                    self.dynamics.derivative(dynamics_view, end), t, y, [end]
                 )[-1]
                 t = end
             for message in self.dynamics.messages(t, y):

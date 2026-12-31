@@ -168,7 +168,7 @@ def run_to_file(scenario: Scenario, path: Path, *, overwrite: bool = False) -> N
         "scenario": scenario.source,
         "start": scenario.start.isoformat(),
         "seed": scenario.seed,
-        "eop_sha256": scenario.eop.sha256,
+        "eop_sha256": scenario.dynamics.eop.sha256,
     }
     with ResultWriter(path, kinds, attributes, overwrite=overwrite) as writer:
         simulation.run(writer.record)

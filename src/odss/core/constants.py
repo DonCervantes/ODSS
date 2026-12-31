@@ -21,6 +21,12 @@ J2: Final = 1.08262617385e-3
 OMEGA_EARTH: Final = 7.2921150e-5
 """Velocidad angular nominal de la Tierra [rad/s]. IERS 2010."""
 
+MU_SUN: Final = 1.3271244004127942e20
+"""Parámetro gravitatorio del Sol [m³/s²]. JPL DE440."""
+
+MU_MOON: Final = 4.9028001184575496e12
+"""Parámetro gravitatorio de la Luna [m³/s²]. JPL DE440."""
+
 AU: Final = 149_597_870_700.0
 """Unidad astronómica [m]. Resolución IAU 2012 B2."""
 

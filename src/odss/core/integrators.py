@@ -147,9 +147,15 @@ class DOP853:
             if solver.status == "failed":
                 raise IntegrationError(f"DOP853 falló en t = {solver.t} s: {message}")
             end = int(np.searchsorted(outputs, solver.t, side="right"))
-            if end > row:
-                result[row:end] = solver.dense_output()(outputs[row:end]).T
-                row = end
+            # El final del paso ya se conoce: interpolarlo costaría evaluaciones.
+            if end > row and outputs[end - 1] == solver.t:
+                result[end - 1] = solver.y
+                inside = end - 1
+            else:
+                inside = end
+            if inside > row:
+                result[row:inside] = solver.dense_output()(outputs[row:inside]).T
+            row = end
         return result
 
 
