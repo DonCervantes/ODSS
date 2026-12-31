@@ -56,3 +56,15 @@ Equivale a un momento de 7.690e22 A·m² que apunta al polo sur geomagnético.
 
 R_GEOMAGNETIC: Final = 6_371_200.0
 """Radio de referencia de los coeficientes geomagnéticos [m]. IGRF."""
+
+EARTH_ALBEDO: Final = 0.29
+"""Fracción de la luz solar que refleja la Tierra, promedio global [-].
+
+Stephens et al. (2015), *Reviews of Geophysics*.
+"""
+
+EARTH_INFRARED: Final = 239.7
+"""Radiación infrarroja que emite la Tierra, promedio global [W/m²].
+
+Stephens et al. (2012), *Nature Geoscience*. Equivale a un cuerpo negro a 255 K.
+"""

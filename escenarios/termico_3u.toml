@@ -1,11 +1,8 @@
 # Escenario de ejemplo: temperatura de un CubeSat 3U como un solo nodo. Los campos
 # comunes se explican en heliosincrona_500km.toml y giro_libre_3u.toml.
 #
-# Todavía no se calculan el albedo ni la radiación infrarroja de la Tierra, así que
-# la temperatura queda por debajo de la real.
-#
-# Los valores son típicos de un 3U, no los de un satélite concreto. Todos los de la
-# sección [termico] son supuestos.
+# Los valores son típicos de un 3U, no los de un satélite concreto. Los de la
+# sección [termico] son supuestos, salvo la radiación de la Tierra.
 
 version = 1
 
@@ -29,6 +26,9 @@ velocidad_angular_deg_s = [0.1, 0.2, 0.5]
 capacidad_termica_j_k = 3600   # 4 kg por 900 J/(kg K), como el aluminio.
 temperatura_inicial_c = 20
 calor_interno_w = 2.5          # Constante. Aquí, el consumo en reposo.
+# Promedios globales, que se usan si no se indican otros. Con cero se apagan.
+albedo = 0.29                  # Fracción de la luz solar que refleja la Tierra.
+infrarrojo_tierra_w_m2 = 239.7
 
 # Un bloque por superficie. La normal apunta hacia fuera, en ejes del cuerpo.
 # La absortividad promedia las celdas y el resto de la cara. En una celda se

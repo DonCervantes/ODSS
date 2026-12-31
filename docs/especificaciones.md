@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-5.3, antes que T-5.2: albedo e infrarrojo terrestre con promedios globales. El albedo depende del ángulo del Sol sobre el punto subsatelital (sección 6.6); sin él, habría albedo de noche.
 - T-5.1: modelo térmico de un nodo. La iluminación solar se calcula en un subsistema propio, que usan la energía y el modelo térmico.
 - T-4.4: reporte de energía por órbita. Las órbitas se cuentan desde la posición inicial, por el ángulo recorrido.
 - T-4.1 a T-4.3: la irradiancia depende de la distancia al Sol. Se añaden el modo de operación, los términos del balance y los límites del modelo de energía (secciones 4.2, 4.5 y 6.5).
@@ -297,7 +298,7 @@ Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo d
 | `PowerState` | `t`, `p_gen`, `p_load`, `energy`, `soc` | Energía |
 | `EnergyBalance` | `t`, `generated`, `consumed`, `lost`, `discarded`, `deficit`, acumulados | Energía |
 | `SolarIllumination` | `t`, `to_sun_body[3]`, `lit`, `lit_fraction` | Iluminación solar |
-| `ThermalState` | `t`, `temperature`, `q_solar`, `q_internal`, `q_radiated`. Un nodo hasta T-5.2 | Térmico |
+| `ThermalState` | `t`, `temperature`, `q_solar`, `q_albedo`, `q_infrared`, `q_internal`, `q_radiated`. Un nodo hasta T-5.2 | Térmico |
 | `LinkBudget` | `t`, `elevation`, `range`, `C_N0`, `Eb_N0` | Comunicaciones |
 
 ### 4.3 Convenciones numéricas
@@ -350,6 +351,8 @@ Se recomienda que el satélite gire como máximo 5° por paso. DOP853 ajusta el 
 | UA | $149\,597\,870\,700$ m | IAU 2012, resolución B2 |
 | $P_\odot$ (1 UA) | $S/c \approx 4.54 \times 10^{-6}$ N/m² | Derivado de $S$ |
 | $c$ | $2.99792458 \times 10^{8}$ m/s | SI |
+| $a$ (albedo terrestre) | $0.29$ | Stephens et al. (2015) |
+| $\sigma T_{IR}^4$ (infrarrojo terrestre) | $239.7$ W/m² | Stephens et al. (2012) |
 | $k_B$ | $1.380649 \times 10^{-23}$ J/K | SI |
 | $\sigma$ | $5.670374419 \times 10^{-8}$ W/m²K⁴ | SI |
 | $\mu_0$ | $1.25663706127 \times 10^{-6}$ N/A² | CODATA 2022 |
@@ -747,16 +750,18 @@ Q_{sol,j} = \alpha_j\,S\,A_{sup,j}\max(0,\cos\theta_j)\,\nu
 $$
 
 $$
-Q_{alb,j} = \alpha_j\,a\,S\,F_{j}\,A_{j}
+Q_{alb,j} = \alpha_j\,a\,S\,F_{j}\,A_{j}\,\max(0,\cos\xi)
 $$
 
 $$
 Q_{IR,j} = \varepsilon_j\,\sigma\,T_{IR}^4\,F_j\,A_j
 $$
 
-donde $S$ es la constante solar, $A_{sup,j}$ el área real de la superficie expuesta al Sol, $a$ el albedo terrestre, $F_j$ el factor de vista a la Tierra, $T_{IR}$ la temperatura infrarroja de la Tierra y $Q_{int,j}$ la potencia disipada internamente.
+donde $S$ es la constante solar, $A_{sup,j}$ el área real de la superficie expuesta al Sol, $a$ el albedo terrestre, $\xi$ el ángulo entre el Sol y la vertical del satélite, $F_j$ el factor de vista a la Tierra, $T_{IR}$ la temperatura infrarroja de la Tierra y $Q_{int,j}$ la potencia disipada internamente.
 
-El calor solar de cada intervalo es el promedio del absorbido sin sombra en sus extremos, por la fracción iluminada. En una celda solar, $\alpha_j$ no incluye la luz que se convierte en electricidad. La temperatura se integra con RK4, con un paso de la décima parte del tiempo de respuesta $C_j / (4\,\varepsilon_j\sigma A_j T^3)$, evaluado en la temperatura más alta que puede alcanzar el nodo. En T-5.1 hay un solo nodo, con $Q_{int}$ constante y sin albedo ni infrarrojo terrestre, que llegan con T-5.3.
+El calor solar de cada intervalo es el promedio del absorbido sin sombra en sus extremos, por la fracción iluminada. En una celda solar, $\alpha_j$ no incluye la luz que se convierte en electricidad. La temperatura se integra con RK4, con un paso de la décima parte del tiempo de respuesta $C_j / (4\,\varepsilon_j\sigma A_j T^3)$, evaluado en la temperatura más alta que puede alcanzar el nodo. En T-5.1 hay un solo nodo, con $Q_{int}$ constante.
+
+El factor de vista es el exacto entre una superficie pequeña y una esfera, también cuando la superficie solo ve una parte de la Tierra. La Tierra refleja y emite igual en toda su superficie, con $a = 0{,}29$ y $\sigma T_{IR}^4 = 239{,}7$ W/m² si el escenario no indica otros valores. El albedo real varía mucho con las nubes y el suelo. Usar un solo ángulo $\xi$ para toda la Tierra visible cambia el calor por albedo menos de 1 % a 400 km hasta 75 grados; cerca del terminador omite hasta 0,4 W en el 3U de ejemplo.
 
 Límites de temperatura:
 
@@ -838,7 +843,7 @@ $$
 | VAL-COM-02 | Visibilidad de una estación | Orekit o GMAT | Inicio y fin del pase | Menor a 1 s |
 | BM-01 | Rendimiento: una órbita a 400 km | Medición propia | Tiempo de cómputo | < 10 s (meta) |
 
-**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`. En VAL-EPS-01, la energía de una órbita difiere del cálculo manual en 0,01 %, con ángulos beta de 0, 40 y 80 grados. El [reporte de energía](validacion/energia.md) resume cada órbita del escenario de ejemplo y comprueba REQ-EPS-002. En VAL-THM-01, la temperatura de equilibrio difiere de la analítica en 0,05 K como máximo.
+**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`. En VAL-EPS-01, la energía de una órbita difiere del cálculo manual en 0,01 %, con ángulos beta de 0, 40 y 80 grados. El [reporte de energía](validacion/energia.md) resume cada órbita del escenario de ejemplo y comprueba REQ-EPS-002. En VAL-THM-01, la temperatura de equilibrio difiere de la analítica en 0,05 K como máximo. El factor de vista coincide con su integral numérica. En una placa que apunta a la Tierra, el efecto del albedo coincide con una solución independiente a menos de 1 %.
 
 **Reporte de validación:** cada caso produce un reporte con modelo, supuestos, configuración, métricas, gráficas y resultado, con el número de ejecución y la semilla usada. El número de ejecución es una huella de la configuración y las versiones, así que dos ejecuciones iguales tienen el mismo.
 
@@ -1261,6 +1266,8 @@ Estas referencias deben verificarse (editorial, edición, año y DOI) antes de c
 - Pavlis, N. K., et al. (2012). The development and evaluation of the Earth Gravitational Model 2008 (EGM2008). *Journal of Geophysical Research*.
 - IAGA (2024). *International Geomagnetic Reference Field: 14th generation*. Coeficientes publicados por NOAA NCEI.
 - Alken, P., et al. (2021). International Geomagnetic Reference Field: the thirteenth generation. *Earth, Planets and Space*.
+- Stephens, G. L., et al. (2012). An update on Earth's energy balance in light of the latest global observations. *Nature Geoscience*, 5.
+- Stephens, G. L., et al. (2015). The albedo of Earth. *Reviews of Geophysics*, 53.
 - NASA-STD-7009. *Standard for Models and Simulations*.
 - Heidt, H., et al. (2000). CubeSat: A new generation of picosatellite for education and industry low-cost space experimentation. *SmallSat Conference*.
 - Cal Poly. *CubeSat Design Specification*. Revisión vigente.

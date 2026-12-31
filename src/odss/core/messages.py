@@ -255,6 +255,10 @@ class ThermalState(Message):
         Temperatura [K].
     q_solar
         Calor solar absorbido [W].
+    q_albedo
+        Calor absorbido de la luz que refleja la Tierra [W].
+    q_infrared
+        Calor absorbido de la radiación infrarroja de la Tierra [W].
     q_internal
         Calor disipado en el interior [W].
     q_radiated
@@ -263,5 +267,7 @@ class ThermalState(Message):
 
     temperature: float = field(metadata={"unit": "K"})
     q_solar: float = field(metadata={"unit": "W"})
+    q_albedo: float = field(metadata={"unit": "W"})
+    q_infrared: float = field(metadata={"unit": "W"})
     q_internal: float = field(metadata={"unit": "W"})
     q_radiated: float = field(metadata={"unit": "W"})
