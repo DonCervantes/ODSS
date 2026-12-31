@@ -5,6 +5,7 @@ simulaciones sean reproducibles y no dependan de la red. Para otras fechas se
 puede cargar un archivo del IERS con el mismo formato.
 """
 
+import hashlib
 import math
 from dataclasses import dataclass
 from functools import cache
@@ -52,6 +53,11 @@ class EopTable:
     se interpola como UT1-TAI, que es continua en los segundos intercalares. No
     incluye las variaciones subdiarias por mareas oceánicas, que equivalen a
     unos centímetros en la superficie terrestre.
+
+    Attributes
+    ----------
+    sha256
+        Huella de los valores, para identificar los datos usados.
     """
 
     def __init__(self, text: str) -> None:
@@ -66,6 +72,7 @@ class EopTable:
             raise ValueError("El archivo no tiene el formato EOP C04") from error
         if len(data) < _NODES or not np.isfinite(data).all():
             raise ValueError("El archivo EOP está incompleto")
+        self.sha256 = hashlib.sha256(data.astype("<f8").tobytes()).hexdigest()
         self._mjd: NDArray[np.float64] = data[:, 0]
         if not (np.diff(self._mjd) == 1.0).all():
             raise ValueError("El archivo EOP debe tener una fila por día, sin huecos")
