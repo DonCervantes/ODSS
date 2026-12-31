@@ -50,6 +50,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 | D-17 | Fechas de inicio y del PDR | Pendiente | Aún no definidas. |
 | D-18 | Escenarios en TOML, con kilómetros y grados | Cerrada | Python 3.11 lo lee sin dependencias. Cada campo lleva su unidad en el nombre. |
 | D-19 | Resultados en HDF5 | Cerrada | Un solo archivo guarda series, configuración y versiones, y se abre desde otras herramientas. |
+| D-20 | Efemérides del Sol y la Luna con ERFA, sin SPICE | Cerrada | Difieren de DE441 en menos de 10 km, lo que basta para la presión solar y el tercer cuerpo, y no requieren archivos externos. |
 
 ### 0.3 Cambios
 
@@ -65,6 +66,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-2.6: efemérides con ERFA (D-20); ya no se prevé usar SPICE.
 - T-2.4 y T-2.5: la densidad usa la altitud geodésica, no la esférica. El escenario incluye la masa y el área del satélite.
 - T-1.11: ticket nuevo para cubrir REQ-ORB-005. Los ángulos se guardan en radianes.
 - T-1.10: serie de EOP incluida y tolerancia frente a Orekit.
@@ -906,8 +908,8 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 
 **T-2.6 Efemérides del Sol y la Luna**
 
-- Descripción: posiciones de baja precisión (fórmulas analíticas) para pruebas, con opción de usar SPICE.
-- Criterios de aceptación: posición del Sol con error menor a un grado frente a una referencia.
+- Descripción: posición y velocidad del Sol y la Luna con los modelos analíticos de ERFA (D-20).
+- Criterios de aceptación: diferencia con JPL Horizons (DE441) menor a 10 km para el Sol y a 32 km para la Luna.
 - Dependencias: T-1.2.
 
 **T-2.7 Presión de radiación solar y sombra**
