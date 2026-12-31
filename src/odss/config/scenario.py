@@ -28,7 +28,11 @@ from odss.models.attitude import RigidBody, SpacecraftDynamics
 from odss.models.drag import Drag
 from odss.models.orbit import OrbitDynamics
 from odss.models.srp import SolarPressure
-from odss.subsystems.adcs import MagneticEnvironment
+from odss.subsystems.adcs import (
+    BdotController,
+    MagneticEnvironment,
+    Magnetorquer,
+)
 from odss.subsystems.orbit_products import OrbitProducts
 
 FORMAT_VERSION = 1
@@ -39,6 +43,9 @@ MAX_ALTITUDE = 2000e3
 
 _FIRST_ROTATION = 0.5
 """Giro máximo en el primer paso de cada intervalo [rad]."""
+
+_MAX_CONTROL_ROTATION = math.pi / 4
+"""Giro inicial máximo por intervalo con B-dot [rad], la mitad del límite estable."""
 
 
 class ScenarioError(ValueError):
@@ -65,6 +72,22 @@ class InitialAttitude:
 
 
 @dataclass(frozen=True, slots=True)
+class BdotControl:
+    """Control B-dot y su actuador magnético.
+
+    Attributes
+    ----------
+    gain
+        Ganancia [A·m²·s/T].
+    max_moment
+        Momento magnético máximo [A·m²].
+    """
+
+    gain: float
+    max_moment: float
+
+
+@dataclass(frozen=True, slots=True)
 class Scenario:
     """Escenario validado, en unidades SI y radianes.
 
@@ -82,6 +105,8 @@ class Scenario:
         Dinámica orbital con las fuerzas elegidas y los datos de orientación terrestre.
     attitude
         Actitud inicial, o ``None`` para simular solo la órbita.
+    control
+        Control de actitud, o ``None`` para que el satélite gire libremente.
     integrator
         Integrador configurado.
     source
@@ -96,6 +121,7 @@ class Scenario:
     elements: OrbitalElements
     dynamics: OrbitDynamics
     attitude: InitialAttitude | None
+    control: BdotControl | None
     integrator: Integrator
     source: str
 
@@ -106,9 +132,13 @@ class Scenario:
         subsystems: list[Subsystem] = [OrbitProducts(eop)]
         y0 = np.concatenate(elements_to_state(self.elements))
         if self.attitude is not None:
-            dynamics = SpacecraftDynamics(self.dynamics, self.attitude.body)
+            magnetic = self.control is not None
+            dynamics = SpacecraftDynamics(self.dynamics, self.attitude.body, magnetic)
             y0 = np.concatenate((y0, self.attitude.q, self.attitude.omega))
             subsystems.append(MagneticEnvironment(eop))
+        if self.control is not None:
+            subsystems.append(BdotController(self.control.gain))
+            subsystems.append(Magnetorquer(self.control.max_moment))
         return Simulation(
             dynamics=dynamics,
             y0=y0,
@@ -173,6 +203,9 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
     attitude = None
     if body is not None and inertia_needed:
         attitude = _parse_attitude(root.table("actitud"), body)
+    control = None
+    if "control" in root:
+        control = _parse_control(root.table("control"), step, attitude)
     integrator = _parse_integrator(
         root.table("integrador", optional=True), step, attitude
     )
@@ -186,6 +219,7 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
         elements=elements,
         dynamics=dynamics,
         attitude=attitude,
+        control=control,
         integrator=integrator,
         source=source,
     )
@@ -276,6 +310,27 @@ def _parse_attitude(table: "_Table", body: RigidBody) -> InitialAttitude:
     if abs(norm - 1.0) > 1e-3:
         raise ScenarioError(f"actitud.cuaternion debe tener norma 1, no {norm:.4f}")
     return InitialAttitude(body, tuple((q / norm).tolist()), tuple(omega.tolist()))
+
+
+def _parse_control(
+    table: "_Table", step: float, attitude: InitialAttitude | None
+) -> BdotControl:
+    if attitude is None:
+        raise ScenarioError("[control] necesita también la sección [actitud]")
+    table.text("tipo", choices=("bdot",))
+    control = BdotControl(
+        gain=table.number("ganancia_a_m2_s_t", above=0.0),
+        max_moment=table.number("momento_max_a_m2", above=0.0),
+    )
+    table.finish()
+    speed = math.hypot(*attitude.omega)
+    if speed * step > _MAX_CONTROL_ROTATION:
+        raise ScenarioError(
+            f"simulacion.intervalo_s = {step:g} es demasiado largo para B-dot: el "
+            f"satélite gira {math.degrees(speed * step):.0f} grados por intervalo. "
+            f"Usa {_MAX_CONTROL_ROTATION / speed:.3g} s o menos"
+        )
+    return control
 
 
 def _parse_atmosphere(root: "_Table") -> ExponentialAtmosphere:
@@ -386,7 +441,9 @@ class _Table:
             raise ScenarioError(f"{self._path(key)} debe ser true o false")
         return value
 
-    def text(self, key: str, *, default: str, choices: Collection[str] = ()) -> str:
+    def text(
+        self, key: str, *, default: str | None = None, choices: Collection[str] = ()
+    ) -> str:
         value = self._get(key, default)
         if not isinstance(value, str):
             raise ScenarioError(f"{self._path(key)} debe ser un texto entre comillas")

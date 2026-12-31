@@ -1,7 +1,7 @@
 """Determinación y control de actitud."""
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -53,9 +53,70 @@ class MagneticEnvironment:
     def step(self, t: float, bus: Bus) -> None:
         """Calcular el campo actual en ECI y en ejes del cuerpo."""
         dipole, _ = dipole_axis(t, self.eop)
-        field = dipole_field(bus.latest(OrbitState).r_eci, dipole)
+        b_eci = dipole_field(bus.latest(OrbitState).r_eci, dipole)
         to_body = quaternion_to_dcm(bus.latest(AttitudeState).q)
-        bus.publish(MagneticField(t, field, to_body @ field))
+        bus.publish(MagneticField(t, b_eci, to_body @ b_eci))
+
+
+@dataclass(slots=True)
+class BdotController:
+    """Control B-dot, que frena el giro del satélite.
+
+    Solicita un momento opuesto a la derivada del campo en ejes del cuerpo,
+    ``m = -k dB/dt``. La derivada es la diferencia entre los dos últimos campos.
+
+    Attributes
+    ----------
+    gain
+        Ganancia ``k`` [A·m²·s/T].
+    name
+        Nombre del subsistema.
+
+    Notes
+    -----
+    Supone un magnetómetro ideal, que no mide el campo del propio actuador.
+
+    La derivada y el momento, juntos, van un intervalo por detrás del giro. Si el
+    satélite gira más de 90 grados por intervalo, el control lo acelera en lugar de
+    frenarlo.
+
+    References
+    ----------
+    Markley y Crassidis (2014), sección 7.5.
+    """
+
+    gain: float
+    name: str = "control B-dot"
+    _previous: MagneticField | None = field(default=None, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if not (math.isfinite(self.gain) and self.gain > 0.0):
+            raise ValueError("La ganancia de B-dot debe ser finita y positiva")
+
+    def inputs(self) -> MessageTypes:
+        """Consume el campo magnético."""
+        return {MagneticField}
+
+    def outputs(self) -> MessageTypes:
+        """Publica el momento solicitado."""
+        return {MomentCommand}
+
+    def validate(self, t0: float, end: float) -> None:
+        """Funciona en cualquier fecha."""
+
+    def reset(self, bus: Bus, rng: np.random.Generator) -> None:
+        """Olvidar el campo anterior."""
+        self._previous = None
+
+    def step(self, t: float, bus: Bus) -> None:
+        """Solicitar el momento. En el primer intervalo es cero."""
+        current, previous = bus.latest(MagneticField), self._previous
+        moment = np.zeros(3)
+        if previous is not None:
+            change = current.b_body - previous.b_body
+            moment = -self.gain / (current.t - previous.t) * change
+        self._previous = current
+        bus.publish(MomentCommand(t, moment))
 
 
 @dataclass(frozen=True, slots=True)

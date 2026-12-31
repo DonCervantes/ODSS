@@ -11,6 +11,7 @@ import pytest
 
 import odss.core.eop
 from odss.config import ScenarioError, load_scenario
+from odss.config.scenario import BdotControl
 from odss.core.bus import Bus
 from odss.core.constants import R_EARTH
 from odss.core.elements import state_to_elements
@@ -241,6 +242,38 @@ def test_invalid_attitude_is_explained(
     assert old in ATTITUDE
     with pytest.raises(ScenarioError, match=error):
         load_scenario(write(tmp_path, MINIMAL + ATTITUDE.replace(old, new)))
+
+
+CONTROL = """\
+[control]
+tipo = "bdot"
+ganancia_a_m2_s_t = 5e4
+momento_max_a_m2 = 0.2
+"""
+
+
+def test_control_is_read(tmp_path: Path) -> None:
+    slow = ATTITUDE.replace("[4, 0, 180]", "[0.3, 0, 0.4]")
+    scenario = load_scenario(write(tmp_path, MINIMAL + slow + CONTROL))
+    assert scenario.control == BdotControl(gain=5e4, max_moment=0.2)
+    names = [subsystem.name for subsystem in scenario.simulation().subsystems]
+    assert "control B-dot" in names
+    assert "actuador magnético" in names
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    [
+        (CONTROL, "necesita también la sección .actitud."),
+        (ATTITUDE + CONTROL, "10803 grados por intervalo. Usa 0.25 s o menos"),
+        (ATTITUDE + CONTROL.replace("bdot", "pid"), "control.tipo"),
+        (ATTITUDE + CONTROL.replace("5e4", "0"), "control.ganancia_a_m2_s_t"),
+        (ATTITUDE + CONTROL.replace("0.2", "-1"), "control.momento_max_a_m2"),
+    ],
+)
+def test_invalid_control_is_explained(tmp_path: Path, text: str, error: str) -> None:
+    with pytest.raises(ScenarioError, match=error):
+        load_scenario(write(tmp_path, MINIMAL + text))
 
 
 def test_custom_eop_file_is_relative_to_the_scenario(tmp_path: Path) -> None:
