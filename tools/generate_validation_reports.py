@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 from odss.config import load_scenario
 from odss.io.energy_report import energy_report
+from odss.io.link_report import link_report
 from odss.io.reports import Report, write_report
 from odss.io.results import Results, load_results, run_to_file
 from odss.io.thermal_report import thermal_report
@@ -37,6 +38,11 @@ def temperature() -> Report:
     return thermal_report(simulate("termico_3u"))
 
 
+def link() -> Report:
+    """Resumir el enlace de radio del escenario de ejemplo."""
+    return link_report(simulate("pases_cu"))
+
+
 def simulate(name: str) -> Results:
     """Simular un escenario de ejemplo."""
     with TemporaryDirectory() as folder:
@@ -45,7 +51,12 @@ def simulate(name: str) -> Results:
         return load_results(path)
 
 
-REPORTS = {"actitud": attitude, "energia": energy, "temperatura": temperature}
+REPORTS = {
+    "actitud": attitude,
+    "energia": energy,
+    "temperatura": temperature,
+    "enlace": link,
+}
 
 
 def main() -> None:

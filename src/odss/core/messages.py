@@ -297,3 +297,22 @@ class StationView(Message):
 
     elevation: Array = field(metadata={"shape": (None,), "unit": "rad"})
     distance: Array = field(metadata={"shape": (None,), "unit": "m"})
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class LinkBudget(Message):
+    """Balance del enlace de bajada con cada estación terrena.
+
+    Se calcula solo con la distancia, también cuando la Tierra tapa el satélite. Hay
+    enlace únicamente si la elevación de `StationView` supera la mínima.
+
+    Attributes
+    ----------
+    c_n0
+        Relación de portadora a densidad de ruido [dBHz].
+    eb_n0
+        Relación de energía por bit a densidad de ruido [dB].
+    """
+
+    c_n0: Array = field(metadata={"shape": (None,), "unit": "dBHz"})
+    eb_n0: Array = field(metadata={"shape": (None,), "unit": "dB"})

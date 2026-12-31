@@ -18,6 +18,7 @@ from odss.core.elements import state_to_elements
 from odss.core.integrators import DOP853, RK4
 from odss.core.messages import (
     AttitudeState,
+    LinkBudget,
     MagneticField,
     OrbitState,
     PowerState,
@@ -26,6 +27,7 @@ from odss.core.messages import (
 from odss.core.time import tt_from_utc
 from odss.models.atmosphere import ExponentialAtmosphere, Layer
 from odss.models.drag import Drag
+from odss.models.link import Link, Transmitter
 from odss.models.orbit import OrbitDynamics
 from odss.models.power import Battery
 from odss.models.srp import SolarPressure
@@ -600,3 +602,64 @@ def test_stations_need_unique_names_and_frequent_outputs(tmp_path: Path) -> None
     text = re.sub(r"salida_s = .*", "salida_s = 600", MINIMAL) + STATION
     with pytest.raises(ScenarioError, match="salida_s = 600 debe ser menor"):
         load_scenario(write(tmp_path, text))
+
+
+LINK = """\
+g_t_db_k = -12
+[enlace]
+frecuencia_mhz = 437
+potencia_w = 2
+ganancia_antena_dbi = 1.5
+perdida_linea_db = 0.5
+tasa_bits_s = 9600
+otras_perdidas_db = 5
+eb_n0_requerido_db = 12
+"""
+
+
+def test_link_is_read_and_simulated(tmp_path: Path) -> None:
+    other = STATION.replace("CU", "Otra") + LINK.replace("-12", "3")
+    scenario = load_scenario(
+        write(tmp_path, MINIMAL + STATION + "g_t_db_k = -12\n" + other)
+    )
+    assert scenario.link is not None
+    assert scenario.link.g_t == (-12.0, 3.0)
+    assert scenario.link.link == Link(Transmitter(437e6, 2.0, 1.5, 0.5, 9600), 5, 12)
+    found: list[LinkBudget] = []
+
+    def record(_: float, bus: Bus) -> None:
+        found.append(bus.latest(LinkBudget))
+
+    scenario.simulation().run(record)
+    # Las dos estaciones están en el mismo lugar: solo cambia G/T.
+    for item in found:
+        assert item.c_n0[1] - item.c_n0[0] == pytest.approx(15.0)
+        assert item.eb_n0.shape == (2,)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "error"),
+    [
+        ("mhz = 437", "mhz = 0", "enlace.frecuencia_mhz"),
+        ("potencia_w = 2", "potencia_w = -1", "enlace.potencia_w"),
+        ("linea_db = 0.5", "linea_db = -0.5", "enlace.perdida_linea_db"),
+        ("bits_s = 9600", "bits_s = 0", "enlace.tasa_bits_s"),
+        ("otras_perdidas_db = 5", "otras_perdidas_db = -5", "enlace.otras_perdidas_db"),
+        ("eb_n0_requerido_db = 12", "", "Falta enlace.eb_n0_requerido_db"),
+        ("g_t_db_k = -12", "", r"Falta estaciones\[1\].g_t_db_k"),
+    ],
+)
+def test_invalid_link_is_explained(
+    tmp_path: Path, old: str, new: str, error: str
+) -> None:
+    assert old in LINK
+    with pytest.raises(ScenarioError, match=error):
+        load_scenario(write(tmp_path, MINIMAL + STATION + LINK.replace(old, new)))
+
+
+def test_link_needs_a_station_but_not_the_reverse(tmp_path: Path) -> None:
+    link = LINK[LINK.index("[enlace]") :]
+    with pytest.raises(ScenarioError, match="al menos una estación"):
+        load_scenario(write(tmp_path, MINIMAL + link))
+    text = MINIMAL + STATION + "g_t_db_k = -12\n"
+    assert load_scenario(write(tmp_path, text)).link is None

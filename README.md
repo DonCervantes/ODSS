@@ -4,7 +4,7 @@ Simulador modular de código abierto para evaluar los subsistemas de nanosatéli
 
 Es parte de una tesis de maestría de la Facultad de Ingeniería, UNAM.
 
-> **Estado:** en desarrollo inicial. Ya propaga órbitas con gravedad central, J2, arrastre atmosférico, presión de radiación solar y la gravedad del Sol y la Luna. También simula la rotación del satélite y su frenado con el control magnético B-dot, y la energía: paneles, batería y consumos. El modelo térmico calcula la temperatura de varios nodos, con el calor del Sol y de la Tierra. Faltan las comunicaciones.
+> **Estado:** en desarrollo inicial. Ya propaga órbitas con gravedad central, J2, arrastre atmosférico, presión de radiación solar y la gravedad del Sol y la Luna. También simula la rotación del satélite y su frenado con el control magnético B-dot, y la energía: paneles, batería y consumos. El modelo térmico calcula la temperatura de varios nodos, con el calor del Sol y de la Tierra. Las comunicaciones incluyen los pases sobre estaciones terrenas y el balance del enlace de bajada.
 
 ## Instalación
 
@@ -23,7 +23,7 @@ uv run pytest
 
 ## Escenarios
 
-Una simulación se describe en un archivo TOML. El [ejemplo](escenarios/heliosincrona_500km.toml) explica cada campo, [otro](escenarios/giro_libre_3u.toml) añade la rotación del satélite, [un tercero](escenarios/frenado_bdot_3u.toml), el control B-dot, [otro más](escenarios/energia_3u.toml), la energía, [el siguiente](escenarios/termico_3u.toml), la temperatura, y [el último](escenarios/pases_cu.toml), las estaciones terrenas.
+Una simulación se describe en un archivo TOML. El [ejemplo](escenarios/heliosincrona_500km.toml) explica cada campo, [otro](escenarios/giro_libre_3u.toml) añade la rotación del satélite, [un tercero](escenarios/frenado_bdot_3u.toml), el control B-dot, [otro más](escenarios/energia_3u.toml), la energía, [el siguiente](escenarios/termico_3u.toml), la temperatura, y [el último](escenarios/pases_cu.toml), las estaciones terrenas y el enlace de radio.
 
 ```python
 from pathlib import Path
@@ -57,6 +57,8 @@ from odss.io.passes import passes_by_station
 for name, passes in passes_by_station(results).items():
     print(name, [(item.start, item.end, item.max_elevation) for item in passes])
 ```
+
+Con la sección `[enlace]`, `link_report`, del módulo `odss.io.link_report`, añade la calidad de la señal en cada pase, como en [este ejemplo](docs/validacion/enlace.md).
 
 El archivo HDF5 guarda también el escenario y las versiones usadas, para poder repetir la simulación.
 

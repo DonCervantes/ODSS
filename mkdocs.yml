@@ -9,6 +9,7 @@ nav:
       - Actitud: validacion/actitud.md
       - Energía: validacion/energia.md
       - Temperatura: validacion/temperatura.md
+      - Enlace de radio: validacion/enlace.md
   - API: api.md
 plugins:
   - search
