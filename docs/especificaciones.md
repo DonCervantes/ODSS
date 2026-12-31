@@ -66,6 +66,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-2.7 a T-2.9: la presión solar usa la fracción iluminada de cada intervalo, no un salto.
 - T-2.6: efemérides con ERFA (D-20); ya no se prevé usar SPICE.
 - T-2.4 y T-2.5: la densidad usa la altitud geodésica, no la esférica. El escenario incluye la masa y el área del satélite.
 - T-1.11: ticket nuevo para cubrir REQ-ORB-005. Los ángulos se guardan en radianes.
@@ -299,6 +300,8 @@ Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo d
 | $\mu_\oplus$ | $3.986004418 \times 10^{14}$ m³/s² | WGS84 |
 | $R_\oplus$ (ecuatorial) | $6\,378\,137$ m | WGS84 |
 | $J_2$ | $1.08262617385 \times 10^{-3}$ | EGM2008, sin marea |
+| $\mu_\odot$ | $1.3271244004 \times 10^{20}$ m³/s² | JPL DE440 |
+| $\mu_L$ (Luna) | $4.9028001185 \times 10^{12}$ m³/s² | JPL DE440 |
 | $f$ (achatamiento) | $1/298.257223563$ | WGS84 |
 | $\omega_\oplus$ | $7.2921150 \times 10^{-5}$ rad/s | IERS |
 | $S$ (1 UA) | $1361$ W/m² | IAU 2015, resolución B3 |
@@ -555,6 +558,8 @@ $$
 $$
 
 Sombra cilíndrica: $\nu = 0$ si $\mathbf{r}\cdot\hat{\mathbf{s}} < 0$ y $\|\mathbf{r} - (\mathbf{r}\cdot\hat{\mathbf{s}})\hat{\mathbf{s}}\| < R_\oplus$; en otro caso $\nu = 1$, donde $\hat{\mathbf{s}}$ es el vector unitario de la Tierra al Sol. La aceleración apunta en sentido contrario al Sol.
+
+Con un salto de $\nu$ dentro de un paso, el integrador comete errores de hasta 0.8 m en 24 horas. Por eso la aceleración se multiplica por la fracción iluminada de cada intervalo de control, que conserva el impulso total. Los cruces se calculan con una predicción kepleriana del intervalo.
 
 **Tercer cuerpo** (Sol o Luna):
 
@@ -921,13 +926,13 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 **T-2.8 Tercer cuerpo**
 
 - Descripción: Sol y Luna, con el término indirecto.
-- Criterios de aceptación: diferencia frente a una referencia dentro de la tolerancia en la prueba de referencia.
+- Criterios de aceptación: aceleración igual a la de Orekit con la misma efeméride, incluida en VAL-ORB-01.
 - Dependencias: T-2.6.
 
 **T-2.9 Propagador orbital completo**
 
 - Descripción: integración de todas las perturbaciones con activación selectiva.
-- Criterios de aceptación: VAL-ORB-01 en su primera versión, aunque la meta sea 1 m.
+- Criterios de aceptación: VAL-ORB-01 con una diferencia menor a 5 cm en 24 horas, usando la misma efeméride y la misma capa de densidad que Orekit.
 - Dependencias: T-2.2, T-2.5, T-2.7, T-2.8, T-1.5.
 
 ### Épica E3. Actitud y control (Semestre 2)

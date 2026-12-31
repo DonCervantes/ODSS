@@ -1,4 +1,4 @@
-"""Propagar con Orekit las órbitas de referencia, con J2 y con J2 y arrastre.
+"""Propagar con Orekit las órbitas de referencia, con distintas fuerzas.
 
 No forma parte de la CI porque necesita Java. Ejecutar desde la raíz:
 
@@ -7,15 +7,26 @@ No forma parte de la CI porque necesita Java. Ejecutar desde la raíz:
 
 import json
 import math
+from collections.abc import Callable
 from typing import Any
 
 import orekit_setup
 
-from odss.core.constants import FLATTENING, J2, MU_EARTH, R_EARTH
+from odss.core.constants import (
+    AU,
+    FLATTENING,
+    J2,
+    MU_EARTH,
+    MU_MOON,
+    MU_SUN,
+    P_SUN,
+    R_EARTH,
+)
 from odss.models.atmosphere import VALLADO_LAYERS
+from odss.models.ephemeris import moon_state, sun_state
 
 DATA = orekit_setup.ROOT / "tests/data"
-MASS, AREA, DRAG_COEFFICIENT = 4.0, 0.03, 2.2
+MASS, AREA, DRAG_COEFFICIENT, SOLAR_COEFFICIENT = 4.0, 0.03, 2.2, 1.5
 START = "2025-03-01T00:00:00+00:00"
 HOURS = 24
 # Nombre, altitud [m], inclinación [grados] y ascensión recta del nodo [grados].
@@ -44,12 +55,40 @@ def circular_state(altitude: float, inclination: float, node: float) -> list[flo
 def main() -> None:
     """Propagar cada órbita y guardar un estado por hora."""
     orekit_setup.start()
-    propagate("orekit_j2_orbits.json", drag=False)
-    propagate("orekit_drag_orbits.json", drag=True)
+    propagate("orekit_j2_orbits.json", drag=False, solar=False)
+    propagate("orekit_drag_orbits.json", drag=True, solar=False)
+    propagate("orekit_full_orbits.json", drag=True, solar=True)
 
 
-def propagate(output: str, drag: bool) -> None:
-    """Propagar las órbitas con J2 y, si se pide, con arrastre.
+def body_provider(state: Callable[[float], Any]) -> Any:
+    """Dar a Orekit la misma efeméride que usa ODSS, para comparar solo fuerzas."""
+    import jpype
+    from org.hipparchus.geometry.euclidean.threed import Vector3D
+    from org.orekit.time import AbsoluteDate, FieldAbsoluteDate
+    from org.orekit.utils import TimeStampedPVCoordinates
+
+    @jpype.JImplements("org.orekit.utils.ExtendedPositionProvider")  # type: ignore
+    class Provider:
+        @jpype.JOverride  # type: ignore
+        def getPosition(self, date: Any, frame: Any) -> Any:  # noqa: N802
+            if isinstance(date, FieldAbsoluteDate):
+                raise NotImplementedError
+            return self.getPVCoordinates(date, frame).getPosition()
+
+        @jpype.JOverride  # type: ignore
+        def getPVCoordinates(self, date: Any, frame: Any) -> Any:  # noqa: N802
+            if not frame.isPseudoInertial() or str(frame.getName()) != "GCRF":
+                raise NotImplementedError(str(frame.getName()))
+            r, v = state(date.durationFrom(AbsoluteDate.J2000_EPOCH))
+            return TimeStampedPVCoordinates(
+                date, Vector3D(*map(float, r)), Vector3D(*map(float, v))
+            )
+
+    return Provider()
+
+
+def propagate(output: str, drag: bool, solar: bool) -> None:
+    """Propagar las órbitas con J2 y, si se pide, arrastre, SRP, Sol y Luna.
 
     Orekit admite una sola capa exponencial: se usa la de la altitud inicial.
     """
@@ -57,7 +96,12 @@ def propagate(output: str, drag: bool) -> None:
     from org.hipparchus.ode.nonstiff import DormandPrince853Integrator
     from org.orekit.bodies import OneAxisEllipsoid
     from org.orekit.forces.drag import DragForce, IsotropicDrag
-    from org.orekit.forces.gravity import J2OnlyPerturbation
+    from org.orekit.forces.gravity import J2OnlyPerturbation, ThirdBodyAttraction
+    from org.orekit.forces.radiation import (
+        CylindricallyShadowedLightFluxModel,
+        IsotropicRadiationSingleCoefficient,
+        RadiationPressureModel,
+    )
     from org.orekit.frames import FramesFactory
     from org.orekit.models.earth.atmosphere import SimpleExponentialAtmosphere
     from org.orekit.orbits import (
@@ -82,7 +126,10 @@ def propagate(output: str, drag: bool) -> None:
         y0 = circular_state(altitude, inclination, node)
         pv = PVCoordinates(Vector3D(*y0[:3]), Vector3D(*y0[3:]))
         absolute = [1e-7] * 3 + [1e-10] * 3 + [1e-6]
-        integrator = DormandPrince853Integrator(1e-3, 60.0, absolute, [1e-14] * 7)
+        # Con pasos de hasta 60 s, Orekit resuelve mal los cruces de sombra: se
+        # desvía 0.48 m en 24 h, 0.14 m con 20 s y 0.01 m con 10 s.
+        longest = 10.0 if solar else 60.0
+        integrator = DormandPrince853Integrator(1e-3, longest, absolute, [1e-14] * 7)
         propagator = NumericalPropagator(integrator)
         propagator.setOrbitType(OrbitType.CARTESIAN)
         propagator.setMu(MU_EARTH)
@@ -97,6 +144,16 @@ def propagate(output: str, drag: bool) -> None:
             )
             propagator.addForceModel(
                 DragForce(atmosphere, IsotropicDrag(AREA, DRAG_COEFFICIENT))
+            )
+        if solar:
+            sun, moon = body_provider(sun_state), body_provider(moon_state)
+            propagator.addForceModel(ThirdBodyAttraction(sun, "Sun", MU_SUN))
+            propagator.addForceModel(ThirdBodyAttraction(moon, "Moon", MU_MOON))
+            propagator.addForceModel(
+                RadiationPressureModel(
+                    CylindricallyShadowedLightFluxModel(P_SUN * AU**2, sun, R_EARTH),
+                    IsotropicRadiationSingleCoefficient(AREA, SOLAR_COEFFICIENT),
+                )
             )
         states, fixed, elements = [], [], []
         for hour in range(1, HOURS + 1):
@@ -123,6 +180,8 @@ def propagate(output: str, drag: bool) -> None:
     data: dict[str, Any] = {"source": orekit_setup.SOURCE, "start": START}
     if drag:
         data |= {"mass": MASS, "area": AREA, "coefficient": DRAG_COEFFICIENT}
+    if solar:
+        data["solar_coefficient"] = SOLAR_COEFFICIENT
     data["cases"] = cases
     (DATA / output).write_text(
         json.dumps(data, indent=1, ensure_ascii=False) + "\n",

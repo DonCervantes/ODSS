@@ -49,7 +49,7 @@ class Integral:
         if end > 100 + T0:
             raise ValueError("sin datos")
 
-    def derivative(self, bus: Bus) -> Derivative:
+    def derivative(self, bus: Bus, end: float) -> Derivative:
         u = bus.latest(Command).u
         return lambda t, y: np.array([u])
 
@@ -342,7 +342,7 @@ class OrbitAndSpin:
     def validate(self, t0: float, end: float) -> None:
         pass
 
-    def derivative(self, bus: Bus) -> Derivative:
+    def derivative(self, bus: Bus, end: float) -> Derivative:
         def f(t: float, y: Array) -> Array:
             r, q, w = y[:3], y[6:10], y[12]
             dy = np.zeros(13)

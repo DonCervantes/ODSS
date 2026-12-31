@@ -7,14 +7,17 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from odss.core.bus import Bus
-from odss.core.constants import R_EARTH
+from odss.core.constants import MU_MOON, MU_SUN, R_EARTH
 from odss.core.eop import EopTable, bundled_eop
 from odss.core.frames import gcrf_to_itrf_matrix
 from odss.core.integrators import Array, Derivative
 from odss.core.messages import Message, OrbitState
 from odss.core.scheduler import MessageTypes
 from odss.models.drag import Drag
+from odss.models.ephemeris import moon_state, sun_state
 from odss.models.gravity import central_gravity, j2_gravity
+from odss.models.srp import SolarPressure, sunlit_fraction
+from odss.models.third_body import third_body_gravity
 
 REENTRY_ALTITUDE = 80e3
 """Altitud sobre el radio ecuatorial en la que se detiene la simulación [m]."""
@@ -34,14 +37,31 @@ class OrbitDynamics:
         Activa la perturbación J2.
     drag
         Arrastre atmosférico, o ``None`` para omitirlo.
+    solar_pressure
+        Presión de radiación solar, o ``None`` para omitirla.
+    sun_gravity, moon_gravity
+        Activan la gravedad del Sol y de la Luna.
     eop
         Orientación terrestre, de la que sale la dirección del polo. El polo se
         calcula al inicio de cada intervalo y se mantiene fijo en él: en 10 min
         se mueve menos de 1e-7 rad.
+
+    Notes
+    -----
+    El Sol y la Luna se calculan al inicio de cada intervalo y avanzan en línea
+    recta en él. En 60 s, la Luna se aparta 5 m de esa recta, y en 10 min, 500 m:
+    mucho menos que el error de la efeméride.
+
+    La presión solar se multiplica por la fracción iluminada del intervalo. Así
+    conserva el impulso total sin introducir un salto en los cruces de sombra, que
+    el integrador resolvería mal: con el salto, el error en 24 h era de hasta 0.8 m.
     """
 
     j2: bool = True
     drag: Drag | None = None
+    solar_pressure: SolarPressure | None = None
+    sun_gravity: bool = False
+    moon_gravity: bool = False
     eop: EopTable = field(default_factory=bundled_eop)
 
     def inputs(self) -> MessageTypes:
@@ -58,12 +78,24 @@ class OrbitDynamics:
             self.eop.at(t0)
             self.eop.at(end)
 
-    def derivative(self, bus: Bus) -> Derivative:
+    def derivative(self, bus: Bus, end: float) -> Derivative:
         """Devolver la derivada del estado para el siguiente intervalo."""
-        if not self._needs_pole:
-            return lambda t, y: np.concatenate((y[3:], central_gravity(y[:3])))
-        t0 = bus.latest(OrbitState).t
-        pole = gcrf_to_itrf_matrix(t0, self.eop.at(t0))[2]
+        orbit = bus.latest(OrbitState)
+        t0 = orbit.t
+        zero = np.zeros(3)
+        pole = zero
+        sun0 = sun_velocity = moon0 = moon_velocity = zero
+        if self._needs_pole:
+            pole = gcrf_to_itrf_matrix(t0, self.eop.at(t0))[2]
+        needs_sun = self.sun_gravity or self.solar_pressure is not None
+        if needs_sun:
+            sun0, sun_velocity = sun_state(t0)
+        lit = 0.0
+        if self.solar_pressure is not None:
+            middle = sun0 + 0.5 * (end - t0) * sun_velocity
+            lit = sunlit_fraction(orbit.r_eci, orbit.v_eci, middle, end - t0)
+        if self.moon_gravity:
+            moon0, moon_velocity = moon_state(t0)
 
         def f(t: float, y: Array) -> Array:
             r, v = y[:3], y[3:]
@@ -72,6 +104,16 @@ class OrbitDynamics:
                 acceleration = acceleration + j2_gravity(r, pole)
             if self.drag is not None:
                 acceleration = acceleration + self.drag.acceleration(r, v, pole)
+            if needs_sun:
+                sun = sun0 + (t - t0) * sun_velocity
+                if self.sun_gravity:
+                    acceleration = acceleration + third_body_gravity(r, sun, MU_SUN)
+                if self.solar_pressure is not None and lit > 0.0:
+                    pressure = self.solar_pressure.acceleration(r, sun)
+                    acceleration = acceleration + lit * pressure
+            if self.moon_gravity:
+                moon = moon0 + (t - t0) * moon_velocity
+                acceleration = acceleration + third_body_gravity(r, moon, MU_MOON)
             return np.concatenate((v, acceleration))
 
         return f

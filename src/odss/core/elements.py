@@ -127,6 +127,42 @@ def state_to_elements(r: ArrayLike, v: ArrayLike) -> OrbitalElements:
     )
 
 
+def propagate_kepler(r: Array, v: Array, dt: float) -> Array:
+    """Calcular la posición tras ``dt`` segundos de movimiento kepleriano [m].
+
+    Parameters
+    ----------
+    r, v
+        Posición [m] y velocidad [m/s] iniciales, de una órbita elíptica.
+    dt
+        Tiempo transcurrido [s].
+
+    References
+    ----------
+    Battin (1999), sección 4.3: coeficientes de Lagrange con la diferencia de
+    anomalía excéntrica.
+    """
+    radius = math.sqrt(r @ r)
+    a = 1.0 / (2.0 / radius - float(v @ v) / MU_EARTH)
+    if not a > 0.0:
+        raise ValueError("La velocidad es de escape: la órbita no es una elipse")
+    n = math.sqrt(MU_EARTH / a**3)
+    e_cos = 1.0 - radius / a
+    e_sin = float(r @ v) / math.sqrt(MU_EARTH * a)
+    mean = n * dt
+    x = mean
+    for _ in range(50):
+        sin, cos = math.sin(x), math.cos(x)
+        error = x - e_cos * sin + e_sin * (1.0 - cos) - mean
+        x -= error / (1.0 - e_cos * cos + e_sin * sin)
+        if abs(error) < 1e-13 * max(1.0, abs(mean)):
+            break
+    f = 1.0 - a / radius * (1.0 - math.cos(x))
+    g = dt - (x - math.sin(x)) / n
+    position: Array = f * r + g * v
+    return position
+
+
 def _plane(i: float, raan: float) -> tuple[Array, Array]:
     """Calcular los vectores unitarios del nodo ascendente y normal a la órbita."""
     node = np.array([math.cos(raan), math.sin(raan), 0.0])

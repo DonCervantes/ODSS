@@ -20,6 +20,7 @@ from odss.core.time import tt_from_utc
 from odss.models.atmosphere import ExponentialAtmosphere, Layer
 from odss.models.drag import Drag
 from odss.models.orbit import OrbitDynamics
+from odss.models.srp import SolarPressure
 
 EXAMPLES = sorted((Path(__file__).parents[1] / "escenarios").glob("*.toml"))
 MINIMAL = """\
@@ -40,6 +41,11 @@ arrastre = true
 area_arrastre_m2 = 0.03
 masa_kg = 4
 """
+SATELLITE = """\
+masa_kg = 4
+area_arrastre_m2 = 0.03
+area_solar_m2 = 0.05
+"""
 
 
 def write(folder: Path, text: str) -> Path:
@@ -52,7 +58,8 @@ def test_minimal_file_uses_the_documented_defaults(tmp_path: Path) -> None:
     scenario = load_scenario(write(tmp_path, MINIMAL))
     assert scenario.start == datetime(2025, 3, 1, tzinfo=UTC)
     assert (scenario.duration, scenario.step, scenario.output_step) == (600, 60, 120)
-    assert (scenario.seed, scenario.j2, scenario.drag) == (0, True, None)
+    assert scenario.seed == 0
+    assert scenario.dynamics == OrbitDynamics(j2=True)
     assert scenario.elements.a == R_EARTH + 500e3
     assert scenario.elements.i == math.radians(97.4)
     assert scenario.elements.e == scenario.elements.raan == 0.0
@@ -70,7 +77,12 @@ def test_example_shows_the_real_defaults(tmp_path: Path) -> None:
         duration=86400.0,
         output_step=600.0,
         elements=dataclasses.replace(minimal.elements, raan=math.radians(120.0)),
-        drag=Drag(4.0, 0.039, 2.2),
+        dynamics=OrbitDynamics(
+            drag=Drag(4.0, 0.039, 2.2),
+            solar_pressure=SolarPressure(4.0, 0.039, 1.5),
+            sun_gravity=True,
+            moon_gravity=True,
+        ),
         source=example.source,
     )
     assert example == same
@@ -104,7 +116,7 @@ def test_rk4_forces_and_seed(tmp_path: Path) -> None:
     text = MINIMAL.replace("salida_s", "semilla = 7\nsalida_s")
     text += '[fuerzas]\nj2 = false\n[integrador]\ntipo = "rk4"\npaso_s = 10\n'
     scenario = load_scenario(write(tmp_path, text))
-    assert (scenario.seed, scenario.j2) == (7, False)
+    assert (scenario.seed, scenario.dynamics.j2) == (7, False)
     assert scenario.integrator == RK4(10.0)
 
 
@@ -119,10 +131,28 @@ def test_drag_with_a_custom_atmosphere(tmp_path: Path) -> None:
     )
     scenario = load_scenario(write(tmp_path, text))
     atmosphere = ExponentialAtmosphere((Layer(500e3, 2e-12, 70e3),))
-    assert scenario.drag == Drag(4.0, 0.03, 2.2, atmosphere)
-    dynamics = scenario.simulation().dynamics
-    assert isinstance(dynamics, OrbitDynamics)
-    assert dynamics.drag == scenario.drag
+    assert scenario.dynamics.drag == Drag(4.0, 0.03, 2.2, atmosphere)
+
+
+def test_each_force_is_selected_separately(tmp_path: Path) -> None:
+    def dynamics(forces: str) -> OrbitDynamics:
+        text = f"{MINIMAL}[fuerzas]\nj2 = false\n{forces}\n[satelite]\n{SATELLITE}"
+        return load_scenario(write(tmp_path, text)).dynamics
+
+    none = OrbitDynamics(j2=False)
+    assert dynamics("") == none
+    assert dynamics("arrastre = true") == dataclasses.replace(
+        none, drag=Drag(4.0, 0.03, 2.2)
+    )
+    assert dynamics("presion_solar = true") == dataclasses.replace(
+        none, solar_pressure=SolarPressure(4.0, 0.05, 1.5)
+    )
+    assert dynamics("gravedad_sol = true") == dataclasses.replace(
+        none, sun_gravity=True
+    )
+    assert dynamics("gravedad_luna = true") == dataclasses.replace(
+        none, moon_gravity=True
+    )
 
 
 @pytest.mark.parametrize(
@@ -132,7 +162,9 @@ def test_drag_with_a_custom_atmosphere(tmp_path: Path) -> None:
         ("masa_kg = 4", "masa_kg = 0", "masa_kg = 0 debe ser mayor que 0"),
         ("area_arrastre_m2 = 0.03", "area_m2 = 1", "Falta satelite.area_arrastre_m2"),
         ("[satelite]", "[satelites]", "Falta satelite"),
-        ("arrastre = true", "arrastre = false", "satelite no es un campo conocido"),
+        ("arrastre = true", "presion_solar = true", "Falta satelite.area_solar_m2"),
+        ("masa_kg = 4", "masa_kg = 4\ncoeficiente_radiacion = 3", "igual a 2"),
+        ("arrastre = true", "arrastre = false\nx = 1", "fuerzas.x no es un campo"),
         ("masa_kg = 4", "masa_kg = 4\n[atmosfera]", "Falta atmosfera.altitud_base_km"),
     ],
 )

@@ -25,6 +25,7 @@ from odss.core.time import tt_from_utc
 from odss.models.atmosphere import ExponentialAtmosphere, Layer
 from odss.models.drag import Drag
 from odss.models.orbit import OrbitDynamics
+from odss.models.srp import SolarPressure
 from odss.subsystems.orbit_products import OrbitProducts
 
 FORMAT_VERSION = 1
@@ -52,14 +53,10 @@ class Scenario:
         Semilla de la simulación.
     elements
         Elementos orbitales iniciales en GCRF.
-    j2
-        Activa la perturbación J2.
-    drag
-        Arrastre atmosférico, o ``None`` si está desactivado.
+    dynamics
+        Dinámica orbital con las fuerzas elegidas y los datos de orientación terrestre.
     integrator
         Integrador configurado.
-    eop
-        Datos de orientación terrestre.
     source
         Texto original del archivo, para guardarlo con los resultados.
     """
@@ -70,19 +67,17 @@ class Scenario:
     output_step: float
     seed: int
     elements: OrbitalElements
-    j2: bool
-    drag: Drag | None
+    dynamics: OrbitDynamics
     integrator: Integrator
-    eop: EopTable
     source: str
 
     def simulation(self) -> Simulation:
         """Crear la simulación, que queda validada y lista para ejecutarse."""
         return Simulation(
-            dynamics=OrbitDynamics(j2=self.j2, drag=self.drag, eop=self.eop),
+            dynamics=self.dynamics,
             y0=np.concatenate(elements_to_state(self.elements)),
             integrator=self.integrator,
-            subsystems=[OrbitProducts(self.eop)],
+            subsystems=[OrbitProducts(self.dynamics.eop)],
             t0=tt_from_utc(self.start),
             duration=self.duration,
             step=self.step,
@@ -136,12 +131,8 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
 
     elements = _parse_orbit(root.table("orbita"))
 
-    table = root.table("fuerzas", optional=True)
-    j2 = table.boolean("j2", default=True)
-    use_drag = table.boolean("arrastre", default=False)
-    table.finish()
-    drag = _parse_drag(root) if use_drag else None
-
+    eop = _load_eop(folder / eop_file) if eop_file else bundled_eop()
+    dynamics = _parse_dynamics(root, eop)
     integrator = _parse_integrator(root.table("integrador", optional=True), step)
     root.finish()
     return Scenario(
@@ -151,10 +142,8 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
         output_step=output_step,
         seed=seed,
         elements=elements,
-        j2=j2,
-        drag=drag,
+        dynamics=dynamics,
         integrator=integrator,
-        eop=_load_eop(folder / eop_file) if eop_file else bundled_eop(),
         source=source,
     )
 
@@ -181,14 +170,49 @@ def _parse_orbit(table: "_Table") -> OrbitalElements:
     return OrbitalElements(a, eccentricity, math.radians(inclination), *angles)
 
 
-def _parse_drag(root: "_Table") -> Drag:
-    table = root.table("satelite")
-    mass = table.number("masa_kg", above=0.0)
-    area = table.number("area_arrastre_m2", above=0.0)
-    coefficient = table.number("coeficiente_arrastre", above=0.0, default=2.2)
+def _parse_dynamics(root: "_Table", eop: EopTable) -> OrbitDynamics:
+    forces = root.table("fuerzas", optional=True)
+    j2 = forces.boolean("j2", default=True)
+    drag = forces.boolean("arrastre", default=False)
+    pressure = forces.boolean("presion_solar", default=False)
+    sun = forces.boolean("gravedad_sol", default=False)
+    moon = forces.boolean("gravedad_luna", default=False)
+    forces.finish()
+
+    # Los datos de una fuerza apagada se admiten y se validan, pero no se exigen:
+    # así se puede encender y apagar cada fuerza sin borrar el resto del archivo.
+    unused = 1.0
+    table = root.table("satelite", optional=not (drag or pressure))
+    mass = table.number(
+        "masa_kg", above=0.0, default=None if drag or pressure else unused
+    )
+    drag_area = table.number(
+        "area_arrastre_m2", above=0.0, default=None if drag else unused
+    )
+    drag_coefficient = table.number("coeficiente_arrastre", above=0.0, default=2.2)
+    solar_area = table.number(
+        "area_solar_m2", above=0.0, default=None if pressure else unused
+    )
+    solar_coefficient = table.number(
+        "coeficiente_radiacion", low=1.0, high=2.0, default=1.5
+    )
     table.finish()
+    atmosphere = _parse_atmosphere(root)
+    return OrbitDynamics(
+        j2=j2,
+        drag=Drag(mass, drag_area, drag_coefficient, atmosphere) if drag else None,
+        solar_pressure=(
+            SolarPressure(mass, solar_area, solar_coefficient) if pressure else None
+        ),
+        sun_gravity=sun,
+        moon_gravity=moon,
+        eop=eop,
+    )
+
+
+def _parse_atmosphere(root: "_Table") -> ExponentialAtmosphere:
     if "atmosfera" not in root:
-        return Drag(mass, area, coefficient)
+        return ExponentialAtmosphere()
     table = root.table("atmosfera")
     layer = Layer(
         base=table.number("altitud_base_km", low=0.0) * 1e3,
@@ -196,7 +220,7 @@ def _parse_drag(root: "_Table") -> Drag:
         scale=table.number("altura_escala_km", low=1.0) * 1e3,
     )
     table.finish()
-    return Drag(mass, area, coefficient, ExponentialAtmosphere((layer,)))
+    return ExponentialAtmosphere((layer,))
 
 
 def _parse_integrator(table: "_Table", step: float) -> Integrator:
