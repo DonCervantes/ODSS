@@ -1,36 +1,28 @@
 """Paneles, batería y balance de energía (VAL-EPS-01 y REQ-EPS-002)."""
 
 import math
-from datetime import UTC, datetime
 
+import circular_orbit
 import numpy as np
 import pytest
+from circular_orbit import (
+    IRRADIANCE,
+    PERIOD,
+    SIDE,
+    SUN,
+    T0,
+    half_shadow,
+    orbit_normal,
+)
 
 from odss.core.bus import Bus
-from odss.core.constants import AU, MU_EARTH, R_EARTH
-from odss.core.eop import bundled_eop
-from odss.core.integrators import DOP853
+from odss.core.constants import AU
 from odss.core.messages import Array, EnergyBalance, OperatingMode, PowerState
-from odss.core.scheduler import Simulation
-from odss.core.time import tt_from_utc
-from odss.models.attitude import RigidBody, SpacecraftDynamics
-from odss.models.ephemeris import sun_state
-from odss.models.orbit import OrbitDynamics
 from odss.models.power import Battery, SolarPanel
 from odss.subsystems.eps import PowerSystem
+from odss.subsystems.solar import SolarEnvironment
 
-T0 = tt_from_utc(datetime(2025, 3, 1, tzinfo=UTC))
-A = R_EARTH + 400e3
-PERIOD = 2 * math.pi * math.sqrt(A**3 / MU_EARTH)
-SUN = sun_state(T0)[0] / np.linalg.norm(sun_state(T0)[0])
 BATTERY = Battery(100e3, 20e3, 0.9, 0.8)
-SPHERE = RigidBody(((0.01, 0.0, 0.0), (0.0, 0.01, 0.0), (0.0, 0.0, 0.01)))
-
-
-def perpendicular(axis: Array) -> Array:
-    """Vector unitario perpendicular al Sol y lo más cercano posible a un eje."""
-    vector: Array = axis - (axis @ SUN) * SUN
-    return vector / np.linalg.norm(vector)
 
 
 def simulate(
@@ -41,37 +33,22 @@ def simulate(
     events: tuple[tuple[float, int], ...] = ((0.0, 0),),
     duration: float = PERIOD,
 ) -> list[tuple[PowerState, EnergyBalance]]:
-    """Simular una órbita circular con los ejes del cuerpo alineados con ECI."""
-    node = np.cross([0.0, 0.0, 1.0], normal)
-    node /= np.linalg.norm(node)
-    speed = math.sqrt(MU_EARTH / A)
-    spin = np.zeros(3) if omega is None else omega
-    y0 = [*(A * node), *(speed * np.cross(normal, node)), 0.0, 0.0, 0.0, 1.0, *spin]
+    """Simular la energía en una órbita circular."""
     rows = []
 
     def record(_: float, bus: Bus) -> None:
         rows.append((bus.latest(PowerState), bus.latest(EnergyBalance)))
 
-    step = duration / steps
-    Simulation(
-        SpacecraftDynamics(OrbitDynamics(j2=False, eop=bundled_eop()), SPHERE),
-        y0,
-        DOP853(1e-10, (1e-6,) * 3 + (1e-9,) * 10, first_step=1.0),
-        [system],
-        T0,
-        duration,
-        step,
+    circular_orbit.simulate(
+        [SolarEnvironment(), system],
+        normal,
+        steps,
+        record,
+        omega=omega,
         events=[OperatingMode(T0 + t, mode) for t, mode in events],
-    ).run(record)
+        duration=duration,
+    )
     return rows
-
-
-def sunlit_time(normal: Array) -> float:
-    """Tiempo iluminado de una órbita circular, con la sombra cilíndrica."""
-    cos_beta = math.sqrt(1.0 - (normal @ SUN) ** 2)
-    ratio = math.sqrt(A**2 - R_EARTH**2) / (A * cos_beta)
-    half_shadow = math.acos(ratio) if ratio < 1.0 else 0.0
-    return PERIOD * (1.0 - half_shadow / math.pi)
 
 
 @pytest.mark.parametrize("beta", [0.0, 40.0, 80.0])
@@ -80,15 +57,12 @@ def test_energy_of_one_orbit_matches_the_manual_calculation(
     beta: float, incidence: float
 ) -> None:
     """VAL-EPS-01: potencia constante por el tiempo iluminado."""
-    side = perpendicular(np.array([0.0, 0.0, 1.0]))
-    angle, tilt = math.radians(beta), math.radians(incidence)
-    normal = math.sin(angle) * SUN + math.cos(angle) * side
-    x, y, z = math.cos(tilt) * SUN + math.sin(tilt) * side
+    normal, tilt = orbit_normal(beta), math.radians(incidence)
+    x, y, z = math.cos(tilt) * SUN + math.sin(tilt) * SIDE
     system = PowerSystem([SolarPanel((x, y, z), 0.02, 0.3)], BATTERY, 50e3, [0.0])
     rows = simulate(system, normal, steps=93)
-    # El 1 de marzo de 2025 el Sol está a 0.9909 ua.
-    power = 0.3 * 0.02 * 1361.0 / 0.9909**2 * max(0.0, math.cos(tilt))
-    expected = power * sunlit_time(normal)
+    power = 0.3 * 0.02 * IRRADIANCE * max(0.0, math.cos(tilt))
+    expected = power * PERIOD * (1.0 - half_shadow(normal) / math.pi)
     assert rows[-1][1].generated == pytest.approx(expected, rel=2e-3, abs=1e-6)
     assert max(state.p_gen for state, _ in rows) == pytest.approx(power, rel=2e-3)
 
@@ -99,13 +73,11 @@ def test_rotating_panel_generates_the_mean_of_the_cosine(
 ) -> None:
     """Un panel que gira de cara al Sol recibe 1/pi de la irradiancia."""
     steps = 744
-    axis = perpendicular(np.array([0.0, 0.0, 1.0]))
-    omega = math.radians(degrees) / (PERIOD / steps) * axis
-    normal = math.sin(math.radians(80)) * SUN + math.cos(math.radians(80)) * axis
+    omega = math.radians(degrees) / (PERIOD / steps) * SIDE
     x, y, z = SUN
     system = PowerSystem([SolarPanel((x, y, z), 0.02, 0.3)], BATTERY, 50e3, [0.0])
-    rows = simulate(system, normal, steps, omega)
-    expected = 0.3 * 0.02 * 1361.0 / 0.9909**2 / math.pi * PERIOD
+    rows = simulate(system, orbit_normal(80.0), steps, omega)
+    expected = 0.3 * 0.02 * IRRADIANCE / math.pi * PERIOD
     assert rows[-1][1].generated == pytest.approx(expected, rel=error)
 
 
@@ -114,8 +86,7 @@ def test_energy_is_conserved_through_every_limit() -> None:
     battery = Battery(6e3, 1e3, 0.9, 0.8)
     x, y, z = SUN
     system = PowerSystem([SolarPanel((x, y, z), 0.02, 0.3)], battery, 5e3, [2.0, 12.0])
-    normal = perpendicular(np.array([0.0, 0.0, 1.0]))
-    rows = simulate(system, normal, 186, events=((0.0, 0), (PERIOD / 3, 1)))
+    rows = simulate(system, SIDE, 186, events=((0.0, 0), (PERIOD / 3, 1)))
     states, balances = zip(*rows, strict=True)
     last = balances[-1]
     assert last.discarded > 100.0
@@ -145,9 +116,8 @@ def test_energy_is_conserved_through_every_limit() -> None:
 def test_mode_changes_apply_from_their_time() -> None:
     x, y, z = -SUN
     system = PowerSystem([SolarPanel((x, y, z), 0.02, 0.3)], BATTERY, 80e3, [1.0, 5.0])
-    normal = perpendicular(np.array([0.0, 0.0, 1.0]))
     rows = simulate(
-        system, normal, 10, events=((0.0, 0), (30.0, 1), (70.0, 0)), duration=100.0
+        system, SIDE, 10, events=((0.0, 0), (30.0, 1), (70.0, 0)), duration=100.0
     )
     assert [state.p_load for state, _ in rows] == [1.0] * 3 + [5.0] * 4 + [1.0] * 4
     assert rows[-1][1].consumed == pytest.approx(60.0 + 5.0 * 40.0)
@@ -193,8 +163,8 @@ def test_battery_exchange(
     [
         ((1.0, 1.0, 0.0), 0.02, 0.3, "vector unitario"),
         ((math.nan, 0.0, 0.0), 0.02, 0.3, "vector unitario"),
-        ((1.0, 0.0, 0.0), 0.0, 0.3, "área"),
-        ((1.0, 0.0, 0.0), math.inf, 0.3, "área"),
+        ((1.0, 0.0, 0.0), 0.0, 0.3, "área de una superficie"),
+        ((1.0, 0.0, 0.0), math.inf, 0.3, "área de una superficie"),
         ((1.0, 0.0, 0.0), 0.02, 1.1, "eficiencia"),
         ((1.0, 0.0, 0.0), 0.02, math.nan, "eficiencia"),
     ],

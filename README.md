@@ -4,7 +4,7 @@ Simulador modular de código abierto para evaluar los subsistemas de nanosatéli
 
 Es parte de una tesis de maestría de la Facultad de Ingeniería, UNAM.
 
-> **Estado:** en desarrollo inicial. Ya propaga órbitas con gravedad central, J2, arrastre atmosférico, presión de radiación solar y la gravedad del Sol y la Luna. También simula la rotación del satélite y su frenado con el control magnético B-dot, y la energía: paneles, batería y consumos. Faltan el modelo térmico y las comunicaciones.
+> **Estado:** en desarrollo inicial. Ya propaga órbitas con gravedad central, J2, arrastre atmosférico, presión de radiación solar y la gravedad del Sol y la Luna. También simula la rotación del satélite y su frenado con el control magnético B-dot, y la energía: paneles, batería y consumos. El modelo térmico tiene un solo nodo y aún no incluye el calor de la Tierra. Faltan las comunicaciones.
 
 ## Instalación
 
@@ -23,7 +23,7 @@ uv run pytest
 
 ## Escenarios
 
-Una simulación se describe en un archivo TOML. El [ejemplo](escenarios/heliosincrona_500km.toml) explica cada campo, [otro](escenarios/giro_libre_3u.toml) añade la rotación del satélite, [un tercero](escenarios/frenado_bdot_3u.toml), el control B-dot, y [el último](escenarios/energia_3u.toml), la energía.
+Una simulación se describe en un archivo TOML. El [ejemplo](escenarios/heliosincrona_500km.toml) explica cada campo, [otro](escenarios/giro_libre_3u.toml) añade la rotación del satélite, [un tercero](escenarios/frenado_bdot_3u.toml), el control B-dot, [otro más](escenarios/energia_3u.toml), la energía, y [el último](escenarios/termico_3u.toml), la temperatura.
 
 ```python
 from pathlib import Path

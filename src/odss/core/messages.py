@@ -224,3 +224,44 @@ class EnergyBalance(Message):
     lost: float = field(metadata={"unit": "J"})
     discarded: float = field(metadata={"unit": "J"})
     deficit: float = field(metadata={"unit": "J"})
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class SolarIllumination(Message):
+    """Luz solar que recibe el satélite.
+
+    Attributes
+    ----------
+    to_sun_body
+        Vector del satélite al Sol, en ejes del cuerpo [m].
+    lit
+        Vale 1 a la luz del Sol y 0 en la sombra de la Tierra [-].
+    lit_fraction
+        Fracción iluminada del intervalo que termina en este instante [-].
+    """
+
+    to_sun_body: Array = field(metadata={"shape": (3,), "unit": "m"})
+    lit: float = field(metadata={"unit": "-"})
+    lit_fraction: float = field(metadata={"unit": "-"})
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class ThermalState(Message):
+    """Temperatura y flujos de calor en este instante.
+
+    Attributes
+    ----------
+    temperature
+        Temperatura [K].
+    q_solar
+        Calor solar absorbido [W].
+    q_internal
+        Calor disipado en el interior [W].
+    q_radiated
+        Calor radiado al espacio [W].
+    """
+
+    temperature: float = field(metadata={"unit": "K"})
+    q_solar: float = field(metadata={"unit": "W"})
+    q_internal: float = field(metadata={"unit": "W"})
+    q_radiated: float = field(metadata={"unit": "W"})
