@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-7.2: precesión del nodo frente a SGP4 (VAL-ORB-02), con límite de 1 km entre los planos orbitales en 24 h, y conversión de TEME a GCRF. Como con Basilisk, la referencia se genera con una herramienta y SGP4 no es una dependencia.
 - T-7.6: medición de velocidad (BM-01) con `tools/benchmark_orbit.py`, y menos trabajo repetido en cada intervalo.
 - T-8.2: un escenario completo por órbita de referencia, `mision_400km.toml`, `mision_500km.toml` y `mision_600km.toml`, que la integración continua ejecuta junto con los demás ejemplos.
 - T-8.1: comandos `odss run`, `odss validate` y `odss report`, con un resumen de cualquier simulación.
@@ -275,6 +276,7 @@ src/odss/
 │   └── thermal_report.py  # Temperaturas y violaciones de sus límites
 ├── validation/
 │   ├── attitude.py    # Casos de actitud frente a Basilisk
+│   ├── orbit.py       # Precesión del nodo frente a SGP4
 │   ├── metrics.py     # RMS, máximo, percentiles
 │   └── compare.py     # Comparadores contra referencias
 └── cli.py             # Interfaz de línea de comandos
@@ -862,7 +864,7 @@ $$
 | ID | Caso | Referencia | Métrica | Criterio (propuesto) |
 |---|---|---|---|---|
 | VAL-ORB-01 | Órbita circular LEO, 24 h, modelo completo | Orekit, mismo modelo | Error de posición máximo | < 1 m (meta) |
-| VAL-ORB-02 | Órbita con J2 | SGP4 | Precesión del nodo | Diferencia dentro de la incertidumbre de SGP4 |
+| VAL-ORB-02 | Órbita con J2 | SGP4 | Precesión del nodo | Planos orbitales a menos de 1 km en 24 h, la exactitud inicial de un TLE |
 | VAL-ORB-03 | Sombra cilíndrica | Cálculo manual | Duración de sombra | < 1 s por pase |
 | VAL-ORB-04 | Sombra cilíndrica frente a cónica | GMAT (umbra y penumbra) | Diferencia por cruce | Se reporta, sin límite. Estimado: 4 a 5 s para ángulos beta de 0 a 30°, y más de 10 s a 60° |
 | VAL-ACT-01 | Detumbling con B-dot | Basilisk | Velocidad angular final | Menor a 0,5 °/s al cabo de 2 órbitas (D-21) |
@@ -1170,8 +1172,9 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 
 **T-7.2 Adaptador de SGP4**
 
-- Descripción: generación de posiciones con SGP4 a partir de TLE o elementos equivalentes.
+- Descripción: `tools/generate_sgp4_orbits.py` genera posiciones con SGP4 a partir de elementos equivalentes a los de un TLE y guarda la referencia que usan las pruebas.
 - Criterios de aceptación: comparación con tolerancia documentada por la incertidumbre de SGP4.
+- Resultado: el [reporte de precesión](validacion/precesion.md) cumple VAL-ORB-02 en las tres órbitas de referencia. La diferencia viene de J3 y J4, que ODSS no incluye: sin ellos y con las mismas constantes, baja a unos metros.
 - Dependencias: T-2.9.
 
 **T-7.3 Adaptador de GMAT**

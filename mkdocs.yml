@@ -6,6 +6,7 @@ nav:
   - Inicio: index.md
   - Especificaciones: especificaciones.md
   - Validación:
+      - Precesión del nodo: validacion/precesion.md
       - Actitud: validacion/actitud.md
       - Energía: validacion/energia.md
       - Temperatura: validacion/temperatura.md

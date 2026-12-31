@@ -14,6 +14,7 @@ from odss.core.frames import (
     gcrf_to_itrf_matrix,
     gcrf_to_itrf_state,
     itrf_to_gcrf_state,
+    teme_to_gcrf_state,
 )
 from odss.core.time import tt_from_utc
 
@@ -98,3 +99,16 @@ def test_repeated_orientation_does_not_depend_on_previous_calls() -> None:
     np.testing.assert_array_equal(again, first)
     with pytest.raises(ValueError, match="read-only"):
         again[0, 0] = 0.0
+
+
+def test_teme_matches_the_published_example() -> None:
+    """Vallado et al. (2006), AIAA 2006-6753, apéndice C."""
+    eop = EopValues(-0.439961, -0.140682 * ARCSEC, 0.333309 * ARCSEC, 0.0, 0.0)
+    t = tt_from_utc(datetime(2004, 4, 6, 7, 51, 28, 386000, tzinfo=UTC))
+    r_teme = 1e3 * np.array([5094.1801072, 6127.6447052, 6380.3445327])
+    v_teme = 1e3 * np.array([-4.746131494, 0.785817998, 5.531931288])
+    r, v = gcrf_to_itrf_state(t, eop, *teme_to_gcrf_state(t, eop, r_teme, v_teme))
+    expected = [-1033.479383, 7901.2952754, 6380.3565958]
+    np.testing.assert_allclose(r, 1e3 * np.array(expected), atol=0.01)
+    expected = [-3.22563652, -2.87245145, 5.531924446]
+    np.testing.assert_allclose(v, 1e3 * np.array(expected), atol=1e-4)

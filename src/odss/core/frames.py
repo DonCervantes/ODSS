@@ -1,5 +1,6 @@
 """Transformaciones entre marcos de referencia."""
 
+import math
 from functools import lru_cache
 
 import erfa
@@ -82,3 +83,27 @@ def _earth_rotation(
     matrix.setflags(write=False)
     rate.setflags(write=False)
     return matrix, rate
+
+
+def teme_to_gcrf_state(
+    t: float, eop: EopValues, r_teme: ArrayLike, v_teme: ArrayLike
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Convertir posición [m] y velocidad [m/s] de TEME a GCRF.
+
+    TEME es el marco de los resultados de SGP4: usa el ecuador verdadero y el
+    equinoccio medio de la fecha. Se pasa a ITRF con el tiempo sidéreo medio y el
+    movimiento polar.
+
+    References
+    ----------
+    Vallado, Crawford, Hujsak y Kelso (2006), AIAA 2006-6753, apéndice C.
+    """
+    utc1, utc2 = julian_date_utc(t)
+    angle = float(erfa.gmst82(*erfa.utcut1(utc1, utc2, eop.ut1_utc)))
+    c, s = math.cos(angle), math.sin(angle)
+    rotation = np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]])
+    r = rotation @ np.asarray(r_teme, dtype=np.float64)
+    v = rotation @ np.asarray(v_teme, dtype=np.float64)
+    v = v - cross(np.array([0.0, 0.0, OMEGA_EARTH]), r)
+    polar_motion = erfa.pom00(eop.xp, eop.yp, 0.0)
+    return itrf_to_gcrf_state(t, eop, polar_motion @ r, polar_motion @ v)
