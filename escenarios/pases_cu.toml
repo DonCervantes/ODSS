@@ -1,5 +1,8 @@
 # Escenario de ejemplo: pases de un satélite sobre dos estaciones terrenas durante un
-# día. Los campos comunes se explican en heliosincrona_500km.toml.
+# día, y calidad del enlace de radio en cada uno. Los campos comunes se explican en
+# heliosincrona_500km.toml.
+#
+# Los datos del radio son típicos de un CubeSat en UHF, no los de un satélite concreto.
 
 version = 1
 
@@ -22,6 +25,9 @@ latitud_deg = 19.33
 longitud_deg = -99.18
 altura_m = 2280
 elevacion_minima_deg = 10
+# Solo con [enlace]: ganancia de la antena entre la temperatura de ruido del sistema.
+# Supuesto: antena de 15 dBi y 500 K, es decir, 15 - 10 log10(500).
+g_t_db_k = -12
 
 [[estaciones]]
 nombre = "Svalbard"            # Cerca del polo, ve casi todas las órbitas polares.
@@ -29,3 +35,16 @@ latitud_deg = 78.23
 longitud_deg = 15.39
 altura_m = 450
 elevacion_minima_deg = 5
+g_t_db_k = -12
+
+[enlace]                       # Con esta sección se calcula el enlace de bajada.
+frecuencia_mhz = 437
+potencia_w = 1
+ganancia_antena_dbi = 0        # Igual en todas las direcciones.
+perdida_linea_db = 1           # Entre el transmisor y la antena. Supuesto.
+tasa_bits_s = 9600
+# Apuntamiento, 1; atmósfera, 1; polarización circular con antena lineal, 3.
+otras_perdidas_db = 5
+# En teoría, MSK coherente necesita 9.6 dB para un error por cada 100 000 bits. Se
+# añaden 2.4 dB por las imperfecciones del receptor. Supuesto.
+eb_n0_requerido_db = 12

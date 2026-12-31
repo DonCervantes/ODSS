@@ -27,6 +27,7 @@ from odss.core.time import tt_from_utc
 from odss.models.atmosphere import ExponentialAtmosphere, Layer
 from odss.models.attitude import RigidBody, SpacecraftDynamics
 from odss.models.drag import Drag
+from odss.models.link import Link, Transmitter
 from odss.models.orbit import OrbitDynamics
 from odss.models.power import Battery, SolarPanel
 from odss.models.srp import SolarPressure
@@ -43,7 +44,7 @@ from odss.subsystems.adcs import (
     MagneticEnvironment,
     Magnetorquer,
 )
-from odss.subsystems.comms import GroundStations
+from odss.subsystems.comms import Downlink, GroundStations
 from odss.subsystems.eps import PowerSystem
 from odss.subsystems.orbit_products import OrbitProducts
 from odss.subsystems.solar import SolarEnvironment
@@ -161,6 +162,22 @@ class ThermalConfiguration:
 
 
 @dataclass(frozen=True, slots=True)
+class LinkConfiguration:
+    """Enlace de bajada con las estaciones.
+
+    Attributes
+    ----------
+    link
+        Transmisor, pérdidas y Eb/N0 requerido.
+    g_t
+        Ganancia de cada estación entre su temperatura de ruido [dB/K].
+    """
+
+    link: Link
+    g_t: tuple[float, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Scenario:
     """Escenario validado, en unidades SI y radianes.
 
@@ -186,6 +203,8 @@ class Scenario:
         Modelo térmico, o ``None`` para no simularlo.
     stations
         Estaciones terrenas. Puede no haber ninguna.
+    link
+        Enlace de bajada, o ``None`` para no calcularlo.
     integrator
         Integrador configurado.
     source
@@ -204,6 +223,7 @@ class Scenario:
     power: PowerConfiguration | None
     thermal: ThermalConfiguration | None
     stations: tuple[GroundStation, ...]
+    link: LinkConfiguration | None
     integrator: Integrator
     source: str
 
@@ -223,6 +243,8 @@ class Scenario:
             subsystems.append(Magnetorquer(self.control.max_moment))
         if self.stations:
             subsystems.append(GroundStations(self.stations))
+        if self.link is not None:
+            subsystems.append(Downlink(self.link.link, self.link.g_t))
         t0 = tt_from_utc(self.start)
         events: list[Message] = []
         if self.power is not None or self.thermal is not None:
@@ -320,7 +342,11 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
     thermal = None
     if "termico" in root:
         thermal = _parse_thermal(root.table("termico"), step, attitude)
-    stations = _parse_stations(root.tables("estaciones", optional=True))
+    station_tables = root.tables("estaciones", optional=True)
+    link = None
+    if "enlace" in root:
+        link = _parse_link(root.table("enlace"), station_tables)
+    stations = _parse_stations(station_tables)
     if stations and output_step > MAX_SPACING:
         raise ScenarioError(
             f"simulacion.salida_s = {output_step:g} debe ser menor o igual a "
@@ -343,6 +369,7 @@ def _parse(data: dict[str, Any], source: str, folder: Path) -> Scenario:
         power=power,
         thermal=thermal,
         stations=stations,
+        link=link,
         integrator=integrator,
         source=source,
     )
@@ -605,8 +632,32 @@ def _parse_stations(tables: list["_Table"]) -> tuple[GroundStation, ...]:
                 min_elevation=table.number("elevacion_minima_deg", low=0.0, below=90.0),
             )
         )
+        # Se admite sin [enlace], para poder apagarlo sin borrar datos.
+        if "g_t_db_k" in table:
+            table.number("g_t_db_k")
         table.finish()
     return tuple(stations)
+
+
+def _parse_link(table: "_Table", stations: list["_Table"]) -> LinkConfiguration:
+    if not stations:
+        raise ScenarioError("[enlace] necesita al menos una estación: [[estaciones]]")
+    transmitter = Transmitter(
+        frequency=1e6 * table.number("frecuencia_mhz", above=0.0),
+        power=table.number("potencia_w", above=0.0),
+        antenna_gain=table.number("ganancia_antena_dbi"),
+        line_loss=table.number("perdida_linea_db", low=0.0),
+        bit_rate=table.number("tasa_bits_s", above=0.0),
+    )
+    link = Link(
+        transmitter,
+        other_losses=table.number("otras_perdidas_db", low=0.0),
+        required_eb_n0=table.number("eb_n0_requerido_db"),
+    )
+    table.finish()
+    return LinkConfiguration(
+        link, tuple(station.number("g_t_db_k") for station in stations)
+    )
 
 
 def _parse_atmosphere(root: "_Table") -> ExponentialAtmosphere:

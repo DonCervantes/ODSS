@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-6.2 y T-6.3: pérdida en espacio libre, balance del enlace de bajada y reporte por pase (sección 6.7).
 - T-6.1 y T-6.4: estaciones terrenas y sus pases (sección 6.7). Las estaciones se definen en el escenario, no en un archivo aparte, para que los resultados guarden todo lo necesario para repetirlos.
 - T-5.4: límites de temperatura por nodo y reporte de violaciones (sección 6.6). La detección se hace sobre los resultados guardados.
 - T-5.2: red de nodos térmicos unidos por conductancias. Los mensajes admiten arreglos de tamaño variable.
@@ -248,6 +249,7 @@ src/odss/
 │   ├── illumination.py    # Luz solar sobre superficies planas
 │   ├── power.py       # Paneles solares y batería
 │   ├── thermal.py     # Balance térmico
+│   ├── link.py        # Balance del enlace de radio
 │   ├── visibility.py  # Estaciones terrenas y sus pases
 │   ├── magnetic.py    # Campo magnético (dipolo, luego IGRF)
 │   └── ephemeris.py   # Posición del Sol y la Luna
@@ -263,6 +265,7 @@ src/odss/
 ├── io/
 │   ├── results.py     # Resultados en HDF5
 │   ├── passes.py      # Pases sobre cada estación
+│   ├── link_report.py     # Enlace de radio en cada pase
 │   ├── reports.py     # Gráficas y reportes
 │   ├── energy_report.py   # Energía por órbita
 │   └── thermal_report.py  # Temperaturas y violaciones de sus límites
@@ -306,7 +309,7 @@ Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo d
 | `SolarIllumination` | `t`, `to_sun_body[3]`, `lit`, `lit_fraction` | Iluminación solar |
 | `ThermalState` | `t`, `temperature[n]`, `q_solar[n]`, `q_albedo[n]`, `q_infrared[n]`, `q_internal[n]`, `q_conducted[n]`, `q_radiated[n]` | Térmico |
 | `StationView` | `t`, `elevation[n]`, `distance[n]` | Comunicaciones |
-| `LinkBudget` | `t`, `elevation`, `range`, `C_N0`, `Eb_N0` | Comunicaciones |
+| `LinkBudget` | `t`, `c_n0[n]`, `eb_n0[n]`, por estación | Comunicaciones |
 
 ### 4.3 Convenciones numéricas
 
@@ -814,7 +817,11 @@ $$
 \frac{E_b}{N_0} = \frac{C}{N_0} - 10\log_{10}(R_b)
 $$
 
-donde $R_b$ es la tasa de bits. Visibilidad: el pase es válido cuando $\varepsilon \ge \varepsilon_{min}$.
+donde $R_b$ es la tasa de bits. El margen es la diferencia entre $E_b/N_0$ y el valor que necesita el receptor. La EIRP es la potencia del transmisor más la ganancia de la antena menos la pérdida de línea.
+
+La antena del satélite radia igual en todas las direcciones, así que el enlace no depende de la actitud. $L_{otros}$ reúne el apuntamiento, la polarización y la atmósfera, y es constante en todo el pase. El balance se calcula solo para el enlace de bajada.
+
+Visibilidad: el pase es válido cuando $\varepsilon \ge \varepsilon_{min}$.
 
 La expresión de $d$ supone una Tierra esférica y sirve para comprobar el cálculo. ODSS usa la posición de la estación sobre el elipsoide WGS84, $\mathbf{r}_e$, y su vertical, $\hat{\mathbf{u}}$:
 
@@ -862,7 +869,7 @@ $$
 | VAL-COM-02 | Visibilidad de una estación | Orekit o GMAT | Inicio y fin del pase | Menor a 1 s |
 | BM-01 | Rendimiento: una órbita a 400 km | Medición propia | Tiempo de cómputo | < 10 s (meta) |
 
-**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`. En VAL-EPS-01, la energía de una órbita difiere del cálculo manual en 0,01 %, con ángulos beta de 0, 40 y 80 grados. El [reporte de energía](validacion/energia.md) resume cada órbita del escenario de ejemplo y comprueba REQ-EPS-002. En VAL-THM-01, la temperatura de equilibrio difiere de la analítica en 0,05 K como máximo. El factor de vista coincide con su integral numérica. En una placa que apunta a la Tierra, el efecto del albedo coincide con una solución independiente a menos de 1 %. El transitorio de una red de tres nodos coincide con SciPy a 0,001 K. El [reporte de temperatura](validacion/temperatura.md) comprueba REQ-THM-002 en el escenario de ejemplo: con sus valores supuestos, la batería baja de 0 °C y el reporte lo señala. En VAL-COM-02, el inicio y el fin de 49 pases en 24 horas, sobre tres estaciones y con tres órbitas, difieren de los de Orekit en 0,001 s como máximo con salidas cada 60 s. Ambos programas usan solo J2.
+**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`. En VAL-EPS-01, la energía de una órbita difiere del cálculo manual en 0,01 %, con ángulos beta de 0, 40 y 80 grados. El [reporte de energía](validacion/energia.md) resume cada órbita del escenario de ejemplo y comprueba REQ-EPS-002. En VAL-THM-01, la temperatura de equilibrio difiere de la analítica en 0,05 K como máximo. El factor de vista coincide con su integral numérica. En una placa que apunta a la Tierra, el efecto del albedo coincide con una solución independiente a menos de 1 %. El transitorio de una red de tres nodos coincide con SciPy a 0,001 K. El [reporte de temperatura](validacion/temperatura.md) comprueba REQ-THM-002 en el escenario de ejemplo: con sus valores supuestos, la batería baja de 0 °C y el reporte lo señala. En VAL-COM-02, el inicio y el fin de 49 pases en 24 horas, sobre tres estaciones y con tres órbitas, difieren de los de Orekit en 0,001 s como máximo con salidas cada 60 s. Ambos programas usan solo J2. En VAL-COM-01, la pérdida en espacio libre coincide con la fórmula en decibelios a 0,0001 dB, y el balance completo, con un cálculo manual. El [reporte de enlace](validacion/enlace.md) muestra C/N0, Eb/N0 y margen en cada pase del escenario de ejemplo.
 
 **Reporte de validación:** cada caso produce un reporte con modelo, supuestos, configuración, métricas, gráficas y resultado, con el número de ejecución y la semilla usada. El número de ejecución es una huella de la configuración y las versiones, así que dos ejecuciones iguales tienen el mismo.
 

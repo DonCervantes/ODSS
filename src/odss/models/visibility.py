@@ -115,6 +115,8 @@ class Pass:
         Elevación máxima [rad].
     distance
         Distancia en ese instante [m].
+    start_distance, end_distance
+        Distancia al inicio y al fin [m].
     complete
         Indica si el pase empieza y termina dentro de los datos.
     """
@@ -124,6 +126,8 @@ class Pass:
     culmination: float
     max_elevation: float
     distance: float
+    start_distance: float
+    end_distance: float
     complete: bool
 
 
@@ -191,6 +195,8 @@ def find_passes(
                 culmination=origin + float(candidates[best]),
                 max_elevation=float(elevation[best]),
                 distance=float(distance[best]),
+                start_distance=float(distance[0]),
+                end_distance=float(distance[-1]),
                 complete=bool(start > time[0] and end < time[-1]),
             )
         )
