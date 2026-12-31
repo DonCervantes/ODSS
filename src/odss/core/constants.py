@@ -12,6 +12,9 @@ MU_EARTH: Final = 3.986004418e14
 R_EARTH: Final = 6_378_137.0
 """Radio ecuatorial terrestre [m]. WGS84."""
 
+FLATTENING: Final = 1.0 / 298.257223563
+"""Achatamiento del elipsoide terrestre [-]. WGS84."""
+
 J2: Final = 1.08262617385e-3
 """Segundo armónico zonal [-]. EGM2008 sin marea: ``-sqrt(5) * C20``."""
 
