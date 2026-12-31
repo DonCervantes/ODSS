@@ -29,7 +29,7 @@ from odss.models.drag import Drag
 from odss.models.orbit import OrbitDynamics
 from odss.models.power import Battery
 from odss.models.srp import SolarPressure
-from odss.models.thermal import ThermalNode, ThermalSurface
+from odss.models.thermal import EarthRadiation, ThermalNode, ThermalSurface
 
 EXAMPLES = sorted((Path(__file__).parents[1] / "escenarios").glob("*.toml"))
 MINIMAL = """\
@@ -390,6 +390,7 @@ def test_thermal_model_is_read_and_simulated(tmp_path: Path) -> None:
         surface = ThermalSurface((0.0, 0.0, -1.0), 0.03, 0.6, 0.8)
         assert thermal.node == ThermalNode(3000.0, (surface,), 2.0)
         assert thermal.initial_temperature == pytest.approx(283.15)
+        assert thermal.earth == EarthRadiation(0.29, 239.7)
         states: list[ThermalState] = []
 
         def record(_: float, bus: Bus, states: list[ThermalState] = states) -> None:
@@ -407,6 +408,8 @@ def test_thermal_model_is_read_and_simulated(tmp_path: Path) -> None:
         ("j_k = 3000", "j_k = 0.5", "termico.capacidad_termica_j_k"),
         ("inicial_c = 10", "inicial_c = -300", "termico.temperatura_inicial_c"),
         ("interno_w = 2", "interno_w = -2", "termico.calor_interno_w"),
+        ("[[ter", "albedo = 1.2\n[[ter", "termico.albedo"),
+        ("[[ter", "infrarrojo_tierra_w_m2 = -1\n[[ter", "infrarrojo_tierra_w_m2"),
         ("[0, 0, -2]", "[0, 0, 0]", r"superficies\[1\].normal no puede ser"),
         ("absortividad = 0.6", "absortividad = 1.6", r"superficies\[1\].absortividad"),
         ("emisividad = 0.8", "", r"Falta termico.superficies\[1\].emisividad"),

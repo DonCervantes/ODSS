@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from odss.core.constants import R_EARTH
+from odss.core.constants import EARTH_ALBEDO, EARTH_INFRARED, R_EARTH
 from odss.core.elements import OrbitalElements, elements_to_state
 from odss.core.eop import EopTable, bundled_eop
 from odss.core.integrators import DOP853, RK4, Integrator
@@ -30,7 +30,7 @@ from odss.models.drag import Drag
 from odss.models.orbit import OrbitDynamics
 from odss.models.power import Battery, SolarPanel
 from odss.models.srp import SolarPressure
-from odss.models.thermal import ThermalNode, ThermalSurface
+from odss.models.thermal import EarthRadiation, ThermalNode, ThermalSurface
 from odss.subsystems.adcs import (
     BdotController,
     MagneticEnvironment,
@@ -128,10 +128,11 @@ class PowerConfiguration:
 
 @dataclass(frozen=True, slots=True)
 class ThermalConfiguration:
-    """Nodo térmico y su temperatura inicial [K]."""
+    """Nodo térmico, su temperatura inicial [K] y la radiación de la Tierra."""
 
     node: ThermalNode
     initial_temperature: float
+    earth: EarthRadiation
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,7 +199,11 @@ class Scenario:
             subsystems.append(SolarEnvironment())
         if self.thermal is not None:
             subsystems.append(
-                ThermalSystem(self.thermal.node, self.thermal.initial_temperature)
+                ThermalSystem(
+                    self.thermal.node,
+                    self.thermal.initial_temperature,
+                    self.thermal.earth,
+                )
             )
         if self.power is not None:
             loads = tuple(load for _, load in self.power.modes)
@@ -475,8 +480,14 @@ def _parse_thermal(
         internal_heat=table.number("calor_interno_w", low=0.0),
     )
     initial = table.number("temperatura_inicial_c", above=-_ZERO_CELSIUS)
+    earth = EarthRadiation(
+        albedo=table.number("albedo", low=0.0, high=1.0, default=EARTH_ALBEDO),
+        infrared=table.number(
+            "infrarrojo_tierra_w_m2", low=0.0, default=EARTH_INFRARED
+        ),
+    )
     table.finish()
-    return ThermalConfiguration(node, initial + _ZERO_CELSIUS)
+    return ThermalConfiguration(node, initial + _ZERO_CELSIUS, earth)
 
 
 def _parse_surface(table: "_Table") -> ThermalSurface:

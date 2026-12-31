@@ -6,9 +6,15 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from odss.core.constants import SIGMA_SB
+from odss.core.constants import EARTH_ALBEDO, EARTH_INFRARED, SIGMA_SB
 from odss.core.integrators import RK4
-from odss.models.illumination import Normal, check_surface, incident_power
+from odss.models.illumination import (
+    Normal,
+    check_surface,
+    earth_view_factor,
+    incident_power,
+    irradiance,
+)
 
 Array = NDArray[np.float64]
 
@@ -47,6 +53,30 @@ class ThermalSurface:
 
 
 @dataclass(frozen=True, slots=True)
+class EarthRadiation:
+    """Radiación que llega de la Tierra, igual en toda su superficie.
+
+    Attributes
+    ----------
+    albedo
+        Fracción de la luz solar que refleja [-].
+    infrared
+        Radiación infrarroja que emite [W/m²].
+    """
+
+    albedo: float = EARTH_ALBEDO
+    infrared: float = EARTH_INFRARED
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.albedo <= 1.0:
+            raise ValueError("El albedo debe estar entre 0 y 1")
+        if not 0.0 <= self.infrared < math.inf:
+            raise ValueError(
+                "La radiación infrarroja de la Tierra debe ser finita y no negativa"
+            )
+
+
+@dataclass(frozen=True, slots=True)
 class ThermalNode:
     """Masa con una sola temperatura.
 
@@ -81,6 +111,32 @@ class ThermalNode:
             surface.absorptivity * incident_power(surface.normal, surface.area, to_sun)
             for surface in self.surfaces
         )
+
+    def earth_heat(
+        self, to_sun: Array, to_earth: Array, earth: EarthRadiation
+    ) -> tuple[float, float]:
+        """Calcular el calor absorbido por albedo y por infrarrojo terrestre [W].
+
+        El albedo es proporcional al coseno del ángulo del Sol sobre el punto que
+        está debajo del satélite, y nulo cuando allí es de noche.
+
+        Parameters
+        ----------
+        to_sun, to_earth
+            Vectores del satélite al Sol y al centro de la Tierra, en ejes del
+            cuerpo [m].
+        earth
+            Radiación de la Tierra.
+        """
+        distances = math.sqrt((to_sun @ to_sun) * (to_earth @ to_earth))
+        daylight = max(0.0, -float(to_sun @ to_earth) / distances)
+        reflected = earth.albedo * irradiance(to_sun) * daylight
+        albedo = infrared = 0.0
+        for surface in self.surfaces:
+            seen = surface.area * earth_view_factor(surface.normal, to_earth)
+            albedo += surface.absorptivity * reflected * seen
+            infrared += surface.emissivity * earth.infrared * seen
+        return albedo, infrared
 
     def radiated(self, temperature: float) -> float:
         """Calcular el calor radiado al espacio [W]."""
