@@ -146,12 +146,16 @@ class ThermalConfiguration:
         Temperatura inicial de cada nodo [K].
     earth
         Radiación de la Tierra.
+    limits
+        Temperatura mínima y máxima admitida en cada nodo [K]. Son infinitas si el
+        escenario no las indica. No cambian la simulación: solo se usan en el reporte.
     """
 
     names: tuple[str, ...]
     network: ThermalNetwork
     initial_temperature: tuple[float, ...]
     earth: EarthRadiation
+    limits: tuple[tuple[float, float], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -500,7 +504,7 @@ def _parse_thermal(
         ),
     )
     names: list[str] = []
-    nodes, temperatures = [], []
+    nodes, temperatures, limits = [], [], []
     for item in table.tables("nodos"):
         name = item.text("nombre")
         if name in names:
@@ -516,6 +520,7 @@ def _parse_thermal(
         )
         initial = item.number("temperatura_inicial_c", above=-_ZERO_CELSIUS)
         temperatures.append(initial + _ZERO_CELSIUS)
+        limits.append(_parse_temperature_limits(item))
         item.finish()
     if not nodes:
         raise ScenarioError("termico.nodos debe tener al menos un nodo")
@@ -528,7 +533,18 @@ def _parse_thermal(
         network = ThermalNetwork(tuple(nodes), tuple(links))
     except ValueError as error:
         raise ScenarioError(f"termico: {error}") from error
-    return ThermalConfiguration(tuple(names), network, tuple(temperatures), earth)
+    return ThermalConfiguration(
+        tuple(names), network, tuple(temperatures), earth, tuple(limits)
+    )
+
+
+def _parse_temperature_limits(table: "_Table") -> tuple[float, float]:
+    low, high = -math.inf, math.inf
+    if "temperatura_minima_c" in table:
+        low = table.number("temperatura_minima_c", above=-_ZERO_CELSIUS)
+    if "temperatura_maxima_c" in table:
+        high = table.number("temperatura_maxima_c", above=max(low, -_ZERO_CELSIUS))
+    return low + _ZERO_CELSIUS, high + _ZERO_CELSIUS
 
 
 def _parse_conductance(table: "_Table", names: list[str]) -> Conductance:

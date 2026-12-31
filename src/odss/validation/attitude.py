@@ -234,7 +234,7 @@ def attitude_report(
                         "Rotación libre", cases["free"].t / 60.0, cases["free"].attitude
                     ),
                 ],
-                limit=("Límite en 1 órbita", ATTITUDE_LIMIT),
+                limits=[("Límite en 1 órbita", ATTITUDE_LIMIT)],
                 log=True,
             ),
             Chart(
@@ -251,7 +251,7 @@ def attitude_report(
                         points=True,
                     ),
                 ],
-                limit=("Límite tras 2 órbitas", SPEED_LIMIT),
+                limits=[("Límite tras 2 órbitas", SPEED_LIMIT)],
                 log=True,
             ),
         ],

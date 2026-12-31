@@ -29,10 +29,15 @@ infrarrojo_tierra_w_m2 = 239.7
 
 # Un bloque por nodo. Las capacidades suman 3600 J/K: 4 kg por 900 J/(kg K), como el
 # aluminio. El calor interno es constante y suma 2.5 W, el consumo en reposo.
+#
+# Los límites de temperatura son opcionales y no cambian la simulación: el reporte
+# avisa cuando un nodo sale de ellos.
 [[termico.nodos]]
 nombre = "paneles"
 capacidad_termica_j_k = 700
 temperatura_inicial_c = 20
+temperatura_minima_c = -40     # Supuesto.
+temperatura_maxima_c = 85
 
 # Un bloque por superficie del nodo anterior. La normal apunta hacia fuera, en ejes
 # del cuerpo. La absortividad promedia las celdas y el resto de la cara. En una celda
@@ -65,6 +70,8 @@ emisividad = 0.85
 nombre = "estructura"          # Incluye la electrónica.
 capacidad_termica_j_k = 2640
 temperatura_inicial_c = 20
+temperatura_minima_c = -30     # Supuesto, para la electrónica.
+temperatura_maxima_c = 85
 calor_interno_w = 2.3
 
 [[termico.nodos.superficies]]
@@ -83,6 +90,10 @@ emisividad = 0.85
 nombre = "bateria"             # Nodo interno: sin superficies exteriores.
 capacidad_termica_j_k = 260
 temperatura_inicial_c = 20
+# Límites para cargar una celda de litio (ficha GomSpace NanoPower Battery 3500 mAh).
+# Al descargar admite de -20 a 60, pero la batería se carga en todas las órbitas.
+temperatura_minima_c = 0
+temperatura_maxima_c = 45
 calor_interno_w = 0.2
 
 # Calor que pasa entre dos nodos por cada grado de diferencia.
