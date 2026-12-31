@@ -41,7 +41,7 @@ def orbit_error(integrator: Integrator, a: float, e: float) -> float:
     times = np.arange(60.0, DAY + 1, 60.0)
     y = integrator.integrate(two_body, T0, kepler(a, e, 0.0), T0 + times)
     exact = np.array([kepler(a, e, t) for t in times])
-    return float(np.linalg.norm((y - exact)[:, :3], axis=1).max())
+    return float(np.max(np.linalg.norm((y - exact)[:, :3], axis=1)))
 
 
 def test_rk4_converges_with_order_four() -> None:
@@ -70,7 +70,7 @@ def test_dop853_oscillator_error_follows_the_tolerance(rtol: float) -> None:
     times = np.linspace(0.1, 2 * math.pi, 50)
     y = DOP853(rtol, rtol).integrate(oscillator, 0.0, [1.0, 0.0], times)
     exact = np.column_stack((np.cos(times), -np.sin(times)))
-    assert np.abs(y - exact).max() < 10 * rtol
+    assert np.max(np.abs(y - exact)) < 10 * rtol
 
 
 @pytest.mark.parametrize(
