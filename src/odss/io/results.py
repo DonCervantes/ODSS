@@ -15,7 +15,7 @@ Estructura::
 
 import json
 import platform
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, fields
 from importlib.metadata import version
 from pathlib import Path
@@ -152,8 +152,25 @@ class Results:
     attributes: dict[str, Any]
 
 
-def run_to_file(scenario: Scenario, path: Path, *, overwrite: bool = False) -> None:
+def run_to_file(
+    scenario: Scenario,
+    path: Path,
+    *,
+    overwrite: bool = False,
+    progress: Callable[[float], None] | None = None,
+) -> None:
     """Ejecutar un escenario y guardar sus resultados.
+
+    Parameters
+    ----------
+    scenario
+        Escenario.
+    path
+        Archivo de resultados.
+    overwrite
+        Reemplaza el archivo si ya existe.
+    progress
+        Se llama en cada salida con la fracción simulada, de 0 a 1.
 
     Raises
     ------
@@ -176,7 +193,13 @@ def run_to_file(scenario: Scenario, path: Path, *, overwrite: bool = False) -> N
         "eop_sha256": scenario.dynamics.eop.sha256,
     }
     with ResultWriter(path, kinds, attributes, overwrite=overwrite) as writer:
-        simulation.run(writer.record)
+
+        def record(t: float, bus: Bus) -> None:
+            writer.record(t, bus)
+            if progress is not None:
+                progress((t - simulation.t0) / simulation.duration)
+
+        simulation.run(record)
 
 
 def load_results(path: Path) -> Results:
