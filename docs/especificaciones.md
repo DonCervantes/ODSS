@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-7.3: sombra (VAL-ORB-04) y pases (VAL-COM-02) frente a GMAT R2026a, en `docs/validacion/eventos.md`. GMAT tampoco es una dependencia: la referencia se genera con una herramienta.
 - T-7.2: precesión del nodo frente a SGP4 (VAL-ORB-02), con límite de 1 km entre los planos orbitales en 24 h, y conversión de TEME a GCRF. Como con Basilisk, la referencia se genera con una herramienta y SGP4 no es una dependencia.
 - T-7.6: medición de velocidad (BM-01) con `tools/benchmark_orbit.py`, y menos trabajo repetido en cada intervalo.
 - T-8.2: un escenario completo por órbita de referencia, `mision_400km.toml`, `mision_500km.toml` y `mision_600km.toml`, que la integración continua ejecuta junto con los demás ejemplos.
@@ -277,6 +278,7 @@ src/odss/
 ├── validation/
 │   ├── attitude.py    # Casos de actitud frente a Basilisk
 │   ├── orbit.py       # Precesión del nodo frente a SGP4
+│   ├── events.py      # Sombra y pases frente a GMAT
 │   ├── metrics.py     # RMS, máximo, percentiles
 │   └── compare.py     # Comparadores contra referencias
 └── cli.py             # Interfaz de línea de comandos
@@ -1179,8 +1181,9 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 
 **T-7.3 Adaptador de GMAT**
 
-- Descripción: ejecución de escenarios equivalentes en GMAT para visibilidad y sombra.
+- Descripción: ejecución de escenarios equivalentes en GMAT para visibilidad y sombra. `tools/generate_gmat_events.py` los ejecuta y guarda la referencia que usan las pruebas.
 - Criterios de aceptación: VAL-ORB-04 (semestre 2) y VAL-COM-02 (semestre 3) con resultados de GMAT.
+- Resultado: en el [reporte de sombra y pases](validacion/eventos.md), los 49 pases difieren menos de 0,001 s. Con una Tierra esférica, la sombra cilíndrica queda a media penumbra: de 4 a 5 s por cruce hasta 30° de ángulo beta y 12 s a 60°, como se estimó. Con el elipsoide, la sombra de ODSS dura hasta 21 s de más por órbita, porque no tiene en cuenta el achatamiento.
 - Dependencias: T-2.7 para la sombra; T-6.1 para la visibilidad.
 
 **T-7.4 Módulo de métricas**
