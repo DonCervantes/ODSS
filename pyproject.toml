@@ -19,6 +19,9 @@ dependencies = [
     "scipy>=1.13",
 ]
 
+[project.scripts]
+odss = "odss.cli:main"
+
 [dependency-groups]
 dev = ["mypy", "pytest", "pytest-cov", "ruff"]
 docs = ["mkdocs<2", "mkdocs-material", "mkdocstrings[python]"]

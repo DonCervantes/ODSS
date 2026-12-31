@@ -25,40 +25,37 @@ uv run pytest
 
 Una simulación se describe en un archivo TOML. El [ejemplo](escenarios/heliosincrona_500km.toml) explica cada campo, [otro](escenarios/giro_libre_3u.toml) añade la rotación del satélite, [un tercero](escenarios/frenado_bdot_3u.toml), el control B-dot, [otro más](escenarios/energia_3u.toml), la energía, [el siguiente](escenarios/termico_3u.toml), la temperatura, y [el último](escenarios/pases_cu.toml), las estaciones terrenas y el enlace de radio.
 
+Para simular uno:
+
+```
+odss run escenarios/pases_cu.toml
+```
+
+Los resultados y los reportes quedan en `resultados/pases_cu`. Siempre hay un resumen de la órbita. Los demás reportes dependen de lo que incluya el escenario: [energía](docs/validacion/energia.md), [temperatura](docs/validacion/temperatura.md) y [enlace de radio](docs/validacion/enlace.md).
+
+| Comando | Qué hace |
+| --- | --- |
+| `odss validate escenario.toml` | Revisa el archivo sin simularlo. |
+| `odss run escenario.toml -o carpeta` | Guarda todo en otra carpeta. |
+| `odss report resultados.h5` | Prepara los reportes de unos resultados guardados. |
+
+`run` y `report` no reemplazan archivos que ya existan, salvo con `--force`. Si un criterio no se cumple, el comando lo indica, pero no lo cuenta como error.
+
+Desde Python, los resultados se leen así:
+
 ```python
 from pathlib import Path
 
-from odss.config import load_scenario
-from odss.io.results import load_results, run_to_file
-
-scenario = load_scenario(Path("escenarios/heliosincrona_500km.toml"))
-run_to_file(scenario, Path("heliosincrona.h5"))
-
-results = load_results(Path("heliosincrona.h5"))
-print(results.t[-1], results.series["OrbitState/r_eci"][-1])
-```
-
-Si el escenario incluye la energía, `energy_report` resume cada órbita, como en [este ejemplo](docs/validacion/energia.md):
-
-```python
-from odss.io.energy_report import energy_report
-from odss.io.reports import write_report
-
-write_report(energy_report(results), Path("energia.md"))
-```
-
-Si incluye la temperatura, `thermal_report`, del módulo `odss.io.thermal_report`, señala cuándo sale cada nodo de sus límites, como en [este otro](docs/validacion/temperatura.md).
-
-Si incluye estaciones terrenas, `passes_by_station` busca los pases sobre cada una, con los tiempos en segundos y los ángulos en radianes:
-
-```python
 from odss.io.passes import passes_by_station
+from odss.io.results import load_results
 
+results = load_results(Path("resultados/pases_cu/resultados.h5"))
+print(results.t[-1], results.series["OrbitState/r_eci"][-1])
+
+# Tiempos en segundos y ángulos en radianes.
 for name, passes in passes_by_station(results).items():
     print(name, [(item.start, item.end, item.max_elevation) for item in passes])
 ```
-
-Con la sección `[enlace]`, `link_report`, del módulo `odss.io.link_report`, añade la calidad de la señal en cada pase, como en [este ejemplo](docs/validacion/enlace.md).
 
 El archivo HDF5 guarda también el escenario y las versiones usadas, para poder repetir la simulación.
 

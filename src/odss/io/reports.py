@@ -117,7 +117,7 @@ class Report:
     summary
         Qué se compara y con qué.
     criteria
-        Criterios de aceptación.
+        Criterios de aceptación. Puede no haber ninguno.
     model, assumptions
         Modelos usados y supuestos que limitan la conclusión.
     configuration
@@ -197,8 +197,7 @@ def _markdown(report: Report) -> str:
     parts = [
         f"# {report.title}",
         report.summary,
-        "## Resultado",
-        _table(criteria),
+        *(["## Resultado", _table(criteria)] if report.criteria else []),
         *(f"## {title}\n\n{_table(table)}" for title, table in report.details),
         "## Métricas",
         _table(report.metrics),
@@ -257,7 +256,9 @@ def _draw(chart: Chart, path: Path) -> None:
         if chart.log:
             axes.set_yscale("log")
         elif chart.from_zero:
-            axes.set_ylim(bottom=0.0)
+            # Si los datos casi no varían, el margen automático corta la línea.
+            top = max(axes.get_ylim()[1], 1.05 * axes.dataLim.y1)
+            axes.set_ylim(0.0, top)
         several = len(chart.series) > 1
         # Deja sitio a la leyenda, que va entre el título y los ejes.
         axes.set_title(chart.title, loc="left", fontsize=11, pad=30 if several else 10)

@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-8.1: comandos `odss run`, `odss validate` y `odss report`, con un resumen de cualquier simulación.
 - T-6.2 y T-6.3: pérdida en espacio libre, balance del enlace de bajada y reporte por pase (sección 6.7).
 - T-6.1 y T-6.4: estaciones terrenas y sus pases (sección 6.7). Las estaciones se definen en el escenario, no en un archivo aparte, para que los resultados guarden todo lo necesario para repetirlos.
 - T-5.4: límites de temperatura por nodo y reporte de violaciones (sección 6.6). La detección se hace sobre los resultados guardados.
@@ -267,6 +268,7 @@ src/odss/
 │   ├── passes.py      # Pases sobre cada estación
 │   ├── link_report.py     # Enlace de radio en cada pase
 │   ├── reports.py     # Gráficas y reportes
+│   ├── summary_report.py  # Resumen de cualquier simulación
 │   ├── energy_report.py   # Energía por órbita
 │   └── thermal_report.py  # Temperaturas y violaciones de sus límites
 ├── validation/
@@ -1204,7 +1206,7 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 
 **T-8.1 Interfaz de línea de comandos**
 
-- Descripción: comandos para ejecutar, validar y reportar escenarios.
+- Descripción: comandos `run`, `validate` y `report` para ejecutar, validar y reportar escenarios. Un criterio que no se cumple se muestra, pero no es un error del comando.
 - Criterios de aceptación: `odss run escenario.toml` produce resultados y reporte.
 - Dependencias: T-1.8, T-1.9.
 
