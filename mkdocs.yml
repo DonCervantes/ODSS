@@ -5,6 +5,8 @@ theme:
 nav:
   - Inicio: index.md
   - Especificaciones: especificaciones.md
+  - Validación:
+      - Actitud: validacion/actitud.md
   - API: api.md
 plugins:
   - search
