@@ -1,0 +1,74 @@
+# Escenario de ejemplo: energía de un CubeSat 3U con paneles en sus cuatro caras
+# largas. Los campos comunes se explican en heliosincrona_500km.toml y
+# giro_libre_3u.toml.
+#
+# Los valores son típicos de un 3U, no los de un satélite concreto. Los consumos y
+# las eficiencias de la batería son supuestos.
+
+version = 1
+
+[simulacion]
+inicio = 2025-03-01T00:00:00Z
+duracion_s = 16680             # Tres órbitas.
+intervalo_s = 10
+salida_s = 60
+
+[orbita]
+altitud_km = 400
+inclinacion_deg = 51.6
+
+[satelite]
+inercia_kg_m2 = [0.041, 0.042, 0.0067]
+
+[actitud]
+velocidad_angular_deg_s = [0.1, 0.2, 0.5]
+
+[energia]                      # Con esta sección se simula la energía.
+capacidad_wh = 43              # Cuatro celdas 18650, como la GomSpace BP4.
+# Estado de carga, de 0 a 1. En el mínimo, la batería deja de entregar energía.
+carga_inicial = 0.8
+carga_minima = 0.3
+eficiencia_carga = 0.95
+eficiencia_descarga = 0.95
+modo_inicial = "reposo"
+
+[energia.modos_w]              # Consumo total del satélite en cada modo.
+reposo = 2.5
+carga_util = 6.0
+transmision = 9.0
+
+# Cambios de modo, en orden. El tiempo se cuenta desde el inicio.
+[[energia.cambios]]
+tiempo_s = 3000
+modo = "carga_util"
+
+[[energia.cambios]]
+tiempo_s = 6000
+modo = "transmision"
+
+[[energia.cambios]]
+tiempo_s = 6600
+modo = "reposo"
+
+# Un bloque por panel. La normal apunta hacia fuera, en ejes del cuerpo.
+# El área es la de siete celdas de 30 cm². La eficiencia es la de la celda, 0.30, por
+# 0.9 por su temperatura y el convertidor.
+[[energia.paneles]]
+normal = [1, 0, 0]
+area_m2 = 0.021
+eficiencia = 0.27
+
+[[energia.paneles]]
+normal = [-1, 0, 0]
+area_m2 = 0.021
+eficiencia = 0.27
+
+[[energia.paneles]]
+normal = [0, 1, 0]
+area_m2 = 0.021
+eficiencia = 0.27
+
+[[energia.paneles]]
+normal = [0, -1, 0]
+area_m2 = 0.021
+eficiencia = 0.27
