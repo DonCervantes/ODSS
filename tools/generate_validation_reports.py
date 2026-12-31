@@ -22,6 +22,7 @@ from odss.io.reports import Report, Table, fingerprint, write_report
 from odss.io.results import Results, load_results, run_to_file
 from odss.io.thermal_report import thermal_report
 from odss.validation.attitude import attitude_report, compare_attitude
+from odss.validation.orbit import compare_nodes, node_report
 
 ROOT = Path(__file__).parents[1]
 
@@ -31,6 +32,12 @@ def attitude() -> Report:
     scenario = load_scenario(ROOT / "escenarios/frenado_bdot_3u.toml")
     reference = ROOT / "tests/data/basilisk_attitude.json"
     return attitude_report(scenario, reference, compare_attitude(scenario, reference))
+
+
+def precession() -> Report:
+    """Comparar la precesión del nodo con SGP4."""
+    reference = ROOT / "tests/data/sgp4_orbits.json"
+    return node_report(reference, compare_nodes(reference))
 
 
 def energy() -> Report:
@@ -149,6 +156,7 @@ def simulate(name: str) -> Results:
 
 REPORTS = {
     "actitud": attitude,
+    "precesion": precession,
     "energia": energy,
     "temperatura": temperature,
     "enlace": link,
