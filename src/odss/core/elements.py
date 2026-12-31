@@ -97,7 +97,8 @@ def state_to_elements(r: ArrayLike, v: ArrayLike) -> OrbitalElements:
     """
     r = np.asarray(r, dtype=np.float64)
     v = np.asarray(v, dtype=np.float64)
-    if r.shape != (3,) or v.shape != (3,) or not np.isfinite([r, v]).all():
+    finite = np.isfinite(r).all() and np.isfinite(v).all()
+    if r.shape != (3,) or v.shape != (3,) or not finite:
         raise ValueError("Posición y velocidad deben ser vectores finitos de 3")
     radius = math.sqrt(r @ r)
     momentum = np.cross(r, v)
