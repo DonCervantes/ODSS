@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-7.6: medición de velocidad (BM-01) con `tools/benchmark_orbit.py`, y menos trabajo repetido en cada intervalo.
 - T-8.2: un escenario completo por órbita de referencia, `mision_400km.toml`, `mision_500km.toml` y `mision_600km.toml`, que la integración continua ejecuta junto con los demás ejemplos.
 - T-8.1: comandos `odss run`, `odss validate` y `odss report`, con un resumen de cualquier simulación.
 - T-6.2 y T-6.3: pérdida en espacio libre, balance del enlace de bajada y reporte por pase (sección 6.7).
@@ -181,7 +182,7 @@ El aporte de la tesis no es el cálculo de órbitas, que ya existe en varias her
 
 | ID | Requisito | Criterio de verificación | Estado |
 |---|---|---|---|
-| NFR-001 | Una órbita completa de 400 km se simula en menos de 10 s en una computadora de referencia (meta). | Benchmark BM-01. | Propuesto, por medir |
+| NFR-001 | Una órbita completa de 400 km se simula en menos de 10 s en una computadora de referencia (meta). | Benchmark BM-01. | Medido; falta repetirlo con la portátil enchufada (T-7.6) |
 | NFR-002 | Cobertura de pruebas unitarias mayor o igual al 80 % en el núcleo. | Reporte de cobertura en CI. | Propuesto |
 | NFR-003 | La documentación de cada módulo público incluye su modelo, sus supuestos y sus referencias. | Revisión de documentación. | Propuesto |
 | NFR-004 | El código pasa un análisis estático de estilo y tipos en cada cambio. | CI. | Propuesto |
@@ -336,7 +337,7 @@ Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo d
 | RK4 | 1 s | 0.1 mm en 6 h | 3.4 s |
 | RK4 | 10 s | 0.5 m en 24 h | 0.4 s |
 
-Los tiempos son de una computadora de desarrollo, no la medición formal de BM-01. Se recomienda RK4 con intervalos de 1 s o menos, y DOP853 en los demás casos.
+Los tiempos son de una computadora de desarrollo, no la medición formal de BM-01, que está en el [reporte de velocidad](validacion/velocidad.md). Se recomienda RK4 con intervalos de 1 s o menos, y DOP853 en los demás casos.
 
 **Paso de RK4 con rotación.** La actitud exige pasos más cortos que la órbita. En la rotación libre de un 3U a 10 °/s, frente a Basilisk y durante una órbita:
 
@@ -1195,6 +1196,7 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 
 - Descripción: medición del tiempo de una órbita a 400 km en una computadora de referencia.
 - Criterios de aceptación: resultado documentado con especificaciones de la computadora (NFR-001).
+- Resultado: el [reporte de velocidad](validacion/velocidad.md) mide desde la órbita sola hasta todos los subsistemas con B-dot cada segundo. Este último caso tiene poco margen: con la portátil sin enchufar, su velocidad varió hasta el doble y en algunas ejecuciones pasó de 10 s.
 - Dependencias: T-2.9.
 
 **T-7.7 Documento de verificación y validación**
