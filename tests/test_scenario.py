@@ -29,7 +29,7 @@ from odss.models.drag import Drag
 from odss.models.orbit import OrbitDynamics
 from odss.models.power import Battery
 from odss.models.srp import SolarPressure
-from odss.models.thermal import EarthRadiation, ThermalNode, ThermalSurface
+from odss.models.thermal import Conductance, EarthRadiation, ThermalNode, ThermalSurface
 
 EXAMPLES = sorted((Path(__file__).parents[1] / "escenarios").glob("*.toml"))
 MINIMAL = """\
@@ -369,14 +369,24 @@ def test_power_needs_a_slow_enough_attitude(tmp_path: Path) -> None:
 
 THERMAL = """\
 [termico]
+[[termico.nodos]]
+nombre = "caja"
 capacidad_termica_j_k = 3000
 temperatura_inicial_c = 10
-calor_interno_w = 2
-[[termico.superficies]]
+[[termico.nodos.superficies]]
 normal = [0, 0, -2]
 area_m2 = 0.03
 absortividad = 0.6
 emisividad = 0.8
+[[termico.nodos]]
+nombre = "bateria"
+capacidad_termica_j_k = 200
+temperatura_inicial_c = 20
+calor_interno_w = 2
+[[termico.conductancias]]
+nodo_a = "bateria"
+nodo_b = "caja"
+conductancia_w_k = 0.4
 """
 
 
@@ -388,8 +398,13 @@ def test_thermal_model_is_read_and_simulated(tmp_path: Path) -> None:
         thermal = scenario.thermal
         assert thermal is not None
         surface = ThermalSurface((0.0, 0.0, -1.0), 0.03, 0.6, 0.8)
-        assert thermal.node == ThermalNode(3000.0, (surface,), 2.0)
-        assert thermal.initial_temperature == pytest.approx(283.15)
+        assert thermal.names == ("caja", "bateria")
+        assert thermal.network.nodes == (
+            ThermalNode(3000.0, (surface,), 0.0),
+            ThermalNode(200.0, (), 2.0),
+        )
+        assert thermal.network.conductances == (Conductance(1, 0, 0.4),)
+        assert thermal.initial_temperature == pytest.approx((283.15, 293.15))
         assert thermal.earth == EarthRadiation(0.29, 239.7)
         states: list[ThermalState] = []
 
@@ -397,23 +412,26 @@ def test_thermal_model_is_read_and_simulated(tmp_path: Path) -> None:
             states.append(bus.latest(ThermalState))
 
         scenario.simulation().run(record)
-        temperatures.append([state.temperature for state in states])
+        temperatures.append([state.temperature.tolist() for state in states])
     assert temperatures[0] == temperatures[1]
-    assert temperatures[0][0] == pytest.approx(283.15)
+    assert temperatures[0][0] == pytest.approx([283.15, 293.15])
 
 
 @pytest.mark.parametrize(
     ("old", "new", "error"),
     [
-        ("j_k = 3000", "j_k = 0.5", "termico.capacidad_termica_j_k"),
-        ("inicial_c = 10", "inicial_c = -300", "termico.temperatura_inicial_c"),
-        ("interno_w = 2", "interno_w = -2", "termico.calor_interno_w"),
-        ("[[ter", "albedo = 1.2\n[[ter", "termico.albedo"),
-        ("[[ter", "infrarrojo_tierra_w_m2 = -1\n[[ter", "infrarrojo_tierra_w_m2"),
-        ("[0, 0, -2]", "[0, 0, 0]", r"superficies\[1\].normal no puede ser"),
+        ("j_k = 3000", "j_k = 0.5", r"nodos\[1\].capacidad_termica_j_k"),
+        ("inicial_c = 20", "inicial_c = -300", r"nodos\[2\].temperatura_inicial_c"),
+        ("interno_w = 2", "interno_w = -2", r"nodos\[2\].calor_interno_w"),
+        ("[termico]", "[termico]\nalbedo = 1.2", "termico.albedo"),
+        ("[termico]", "[termico]\ninfrarrojo_tierra_w_m2 = -1", "infrarrojo_tierra"),
+        ("[0, 0, -2]", "[0, 0, 0]", r"nodos\[1\].superficies\[1\].normal"),
         ("absortividad = 0.6", "absortividad = 1.6", r"superficies\[1\].absortividad"),
-        ("emisividad = 0.8", "", r"Falta termico.superficies\[1\].emisividad"),
-        ("[[termico.superficies]]", "[termico.otras]", "Falta termico.superficies"),
+        ("emisividad = 0.8", "", r"Falta termico.nodos\[1\].superficies\[1\].emis"),
+        ('nombre = "bateria"', 'nombre = "caja"', "'caja' está repetido"),
+        ('nodo_b = "caja"', 'nodo_b = "otro"', r"conductancias\[1\].nodo_b"),
+        ('nodo_b = "caja"', 'nodo_b = "bateria"', "debe unir dos nodos distintos"),
+        ("w_k = 0.4", "w_k = 0", r"conductancias\[1\].conductancia_w_k"),
     ],
 )
 def test_invalid_thermal_model_is_explained(
@@ -422,6 +440,14 @@ def test_invalid_thermal_model_is_explained(
     assert old in THERMAL
     with pytest.raises(ScenarioError, match=error):
         load_scenario(write(tmp_path, MINIMAL + SLOW + THERMAL.replace(old, new)))
+
+
+def test_every_thermal_node_must_lose_heat(tmp_path: Path) -> None:
+    text = MINIMAL + SLOW + THERMAL[: THERMAL.index("[[termico.conductancias]]")]
+    with pytest.raises(ScenarioError, match="nodo térmico 2 no puede perder calor"):
+        load_scenario(write(tmp_path, text))
+    with pytest.raises(ScenarioError, match="al menos un nodo"):
+        load_scenario(write(tmp_path, MINIMAL + SLOW + "[termico]\nnodos = []\n"))
 
 
 def test_thermal_model_needs_attitude(tmp_path: Path) -> None:

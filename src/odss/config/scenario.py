@@ -30,7 +30,13 @@ from odss.models.drag import Drag
 from odss.models.orbit import OrbitDynamics
 from odss.models.power import Battery, SolarPanel
 from odss.models.srp import SolarPressure
-from odss.models.thermal import EarthRadiation, ThermalNode, ThermalSurface
+from odss.models.thermal import (
+    Conductance,
+    EarthRadiation,
+    ThermalNetwork,
+    ThermalNode,
+    ThermalSurface,
+)
 from odss.subsystems.adcs import (
     BdotController,
     MagneticEnvironment,
@@ -128,10 +134,23 @@ class PowerConfiguration:
 
 @dataclass(frozen=True, slots=True)
 class ThermalConfiguration:
-    """Nodo térmico, su temperatura inicial [K] y la radiación de la Tierra."""
+    """Red de nodos térmicos.
 
-    node: ThermalNode
-    initial_temperature: float
+    Attributes
+    ----------
+    names
+        Nombre de cada nodo.
+    network
+        Nodos y conductancias.
+    initial_temperature
+        Temperatura inicial de cada nodo [K].
+    earth
+        Radiación de la Tierra.
+    """
+
+    names: tuple[str, ...]
+    network: ThermalNetwork
+    initial_temperature: tuple[float, ...]
     earth: EarthRadiation
 
 
@@ -200,7 +219,7 @@ class Scenario:
         if self.thermal is not None:
             subsystems.append(
                 ThermalSystem(
-                    self.thermal.node,
+                    self.thermal.network,
                     self.thermal.initial_temperature,
                     self.thermal.earth,
                 )
@@ -474,20 +493,52 @@ def _parse_thermal(
     if attitude is None:
         raise ScenarioError("[termico] necesita también la sección [actitud]")
     _check_rotation(attitude, step, "el modelo térmico")
-    node = ThermalNode(
-        heat_capacity=table.number("capacidad_termica_j_k", low=1.0),
-        surfaces=tuple(_parse_surface(item) for item in table.tables("superficies")),
-        internal_heat=table.number("calor_interno_w", low=0.0),
-    )
-    initial = table.number("temperatura_inicial_c", above=-_ZERO_CELSIUS)
     earth = EarthRadiation(
         albedo=table.number("albedo", low=0.0, high=1.0, default=EARTH_ALBEDO),
         infrared=table.number(
             "infrarrojo_tierra_w_m2", low=0.0, default=EARTH_INFRARED
         ),
     )
+    names: list[str] = []
+    nodes, temperatures = [], []
+    for item in table.tables("nodos"):
+        name = item.text("nombre")
+        if name in names:
+            raise ScenarioError(f"{item.name}.nombre = {name!r} está repetido")
+        names.append(name)
+        surfaces = item.tables("superficies", optional=True)
+        nodes.append(
+            ThermalNode(
+                heat_capacity=item.number("capacidad_termica_j_k", low=1.0),
+                surfaces=tuple(_parse_surface(surface) for surface in surfaces),
+                internal_heat=item.number("calor_interno_w", low=0.0, default=0.0),
+            )
+        )
+        initial = item.number("temperatura_inicial_c", above=-_ZERO_CELSIUS)
+        temperatures.append(initial + _ZERO_CELSIUS)
+        item.finish()
+    if not nodes:
+        raise ScenarioError("termico.nodos debe tener al menos un nodo")
+    links = [
+        _parse_conductance(item, names)
+        for item in table.tables("conductancias", optional=True)
+    ]
     table.finish()
-    return ThermalConfiguration(node, initial + _ZERO_CELSIUS, earth)
+    try:
+        network = ThermalNetwork(tuple(nodes), tuple(links))
+    except ValueError as error:
+        raise ScenarioError(f"termico: {error}") from error
+    return ThermalConfiguration(tuple(names), network, tuple(temperatures), earth)
+
+
+def _parse_conductance(table: "_Table", names: list[str]) -> Conductance:
+    first = names.index(table.text("nodo_a", choices=names))
+    second = names.index(table.text("nodo_b", choices=names))
+    if first == second:
+        raise ScenarioError(f"{table.name} debe unir dos nodos distintos")
+    value = table.number("conductancia_w_k", above=0.0)
+    table.finish()
+    return Conductance(first, second, value)
 
 
 def _parse_surface(table: "_Table") -> ThermalSurface:

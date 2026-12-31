@@ -4,7 +4,7 @@ Simulador modular de código abierto para evaluar los subsistemas de nanosatéli
 
 Es parte de una tesis de maestría de la Facultad de Ingeniería, UNAM.
 
-> **Estado:** en desarrollo inicial. Ya propaga órbitas con gravedad central, J2, arrastre atmosférico, presión de radiación solar y la gravedad del Sol y la Luna. También simula la rotación del satélite y su frenado con el control magnético B-dot, y la energía: paneles, batería y consumos. El modelo térmico tiene un solo nodo, con el calor del Sol y de la Tierra. Faltan las comunicaciones.
+> **Estado:** en desarrollo inicial. Ya propaga órbitas con gravedad central, J2, arrastre atmosférico, presión de radiación solar y la gravedad del Sol y la Luna. También simula la rotación del satélite y su frenado con el control magnético B-dot, y la energía: paneles, batería y consumos. El modelo térmico calcula la temperatura de varios nodos, con el calor del Sol y de la Tierra. Faltan las comunicaciones.
 
 ## Instalación
 

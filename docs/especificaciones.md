@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-5.2: red de nodos térmicos unidos por conductancias. Los mensajes admiten arreglos de tamaño variable.
 - T-5.3, antes que T-5.2: albedo e infrarrojo terrestre con promedios globales. El albedo depende del ángulo del Sol sobre el punto subsatelital (sección 6.6); sin él, habría albedo de noche.
 - T-5.1: modelo térmico de un nodo. La iluminación solar se calcula en un subsistema propio, que usan la energía y el modelo térmico.
 - T-4.4: reporte de energía por órbita. Las órbitas se cuentan desde la posición inicial, por el ángulo recorrido.
@@ -298,7 +299,7 @@ Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo d
 | `PowerState` | `t`, `p_gen`, `p_load`, `energy`, `soc` | Energía |
 | `EnergyBalance` | `t`, `generated`, `consumed`, `lost`, `discarded`, `deficit`, acumulados | Energía |
 | `SolarIllumination` | `t`, `to_sun_body[3]`, `lit`, `lit_fraction` | Iluminación solar |
-| `ThermalState` | `t`, `temperature`, `q_solar`, `q_albedo`, `q_infrared`, `q_internal`, `q_radiated`. Un nodo hasta T-5.2 | Térmico |
+| `ThermalState` | `t`, `temperature[n]`, `q_solar[n]`, `q_albedo[n]`, `q_infrared[n]`, `q_internal[n]`, `q_conducted[n]`, `q_radiated[n]` | Térmico |
 | `LinkBudget` | `t`, `elevation`, `range`, `C_N0`, `Eb_N0` | Comunicaciones |
 
 ### 4.3 Convenciones numéricas
@@ -759,7 +760,9 @@ $$
 
 donde $S$ es la constante solar, $A_{sup,j}$ el área real de la superficie expuesta al Sol, $a$ el albedo terrestre, $\xi$ el ángulo entre el Sol y la vertical del satélite, $F_j$ el factor de vista a la Tierra, $T_{IR}$ la temperatura infrarroja de la Tierra y $Q_{int,j}$ la potencia disipada internamente.
 
-El calor solar de cada intervalo es el promedio del absorbido sin sombra en sus extremos, por la fracción iluminada. En una celda solar, $\alpha_j$ no incluye la luz que se convierte en electricidad. La temperatura se integra con RK4, con un paso de la décima parte del tiempo de respuesta $C_j / (4\,\varepsilon_j\sigma A_j T^3)$, evaluado en la temperatura más alta que puede alcanzar el nodo. En T-5.1 hay un solo nodo, con $Q_{int}$ constante.
+El calor solar de cada intervalo es el promedio del absorbido sin sombra en sus extremos, por la fracción iluminada. En una celda solar, $\alpha_j$ no incluye la luz que se convierte en electricidad. La temperatura se integra con RK4. El paso se ajusta solo a una fracción del tiempo de respuesta más corto de la red, $\min_j C_j / (4\,\varepsilon_j\sigma A_j T^3 + 2\sum_k G_{jk})$, así que es estable con cualquier intervalo de simulación. $Q_{int}$ es constante.
+
+Un nodo puede no tener superficies exteriores, pero debe estar unido, directamente o por otros nodos, a uno que las tenga; si no, se calentaría sin límite, y el escenario se rechaza. $G_{jk}$ reúne la conducción y la radiación entre las partes internas.
 
 El factor de vista es el exacto entre una superficie pequeña y una esfera, también cuando la superficie solo ve una parte de la Tierra. La Tierra refleja y emite igual en toda su superficie, con $a = 0{,}29$ y $\sigma T_{IR}^4 = 239{,}7$ W/m² si el escenario no indica otros valores. El albedo real varía mucho con las nubes y el suelo. Usar un solo ángulo $\xi$ para toda la Tierra visible cambia el calor por albedo menos de 1 % a 400 km hasta 75 grados; cerca del terminador omite hasta 0,4 W en el 3U de ejemplo.
 
@@ -843,7 +846,7 @@ $$
 | VAL-COM-02 | Visibilidad de una estación | Orekit o GMAT | Inicio y fin del pase | Menor a 1 s |
 | BM-01 | Rendimiento: una órbita a 400 km | Medición propia | Tiempo de cómputo | < 10 s (meta) |
 
-**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`. En VAL-EPS-01, la energía de una órbita difiere del cálculo manual en 0,01 %, con ángulos beta de 0, 40 y 80 grados. El [reporte de energía](validacion/energia.md) resume cada órbita del escenario de ejemplo y comprueba REQ-EPS-002. En VAL-THM-01, la temperatura de equilibrio difiere de la analítica en 0,05 K como máximo. El factor de vista coincide con su integral numérica. En una placa que apunta a la Tierra, el efecto del albedo coincide con una solución independiente a menos de 1 %.
+**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`. En VAL-EPS-01, la energía de una órbita difiere del cálculo manual en 0,01 %, con ángulos beta de 0, 40 y 80 grados. El [reporte de energía](validacion/energia.md) resume cada órbita del escenario de ejemplo y comprueba REQ-EPS-002. En VAL-THM-01, la temperatura de equilibrio difiere de la analítica en 0,05 K como máximo. El factor de vista coincide con su integral numérica. En una placa que apunta a la Tierra, el efecto del albedo coincide con una solución independiente a menos de 1 %. El transitorio de una red de tres nodos coincide con SciPy a 0,001 K.
 
 **Reporte de validación:** cada caso produce un reporte con modelo, supuestos, configuración, métricas, gráficas y resultado, con el número de ejecución y la semilla usada. El número de ejecución es una huella de la configuración y las versiones, así que dos ejecuciones iguales tienen el mismo.
 

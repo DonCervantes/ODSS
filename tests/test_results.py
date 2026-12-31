@@ -174,6 +174,25 @@ def test_batches_do_not_change_the_data(
     np.testing.assert_array_equal(loaded.series["Sample/vector"][9], [9, -9])
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class Nodes(Message):
+    values: Array = field(metadata={"shape": (None,), "unit": "K"})
+
+
+@pytest.mark.parametrize("size", [1, 3])
+def test_series_of_variable_size(tmp_path: Path, size: int) -> None:
+    bus = Bus()
+    with ResultWriter(tmp_path / "x.h5", [Nodes], {}) as writer:
+        for k in range(4):
+            bus.publish(Nodes(float(k), np.full(size, float(k))))
+            writer.record(float(k), bus)
+    loaded = load_results(tmp_path / "x.h5")
+    assert loaded.series["Nodes/values"].shape == (4, size)
+    assert loaded.units["Nodes/values"] == "K"
+    with pytest.raises(ValueError, match="debe tener forma"):
+        Nodes(0.0, np.zeros((2, 2)))
+
+
 def test_an_interrupted_run_only_leaves_a_partial_file(tmp_path: Path) -> None:
     path = tmp_path / "x.h5"
     bus = Bus()
