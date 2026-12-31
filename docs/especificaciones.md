@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-8.2: un escenario completo por órbita de referencia, `mision_400km.toml`, `mision_500km.toml` y `mision_600km.toml`, que la integración continua ejecuta junto con los demás ejemplos.
 - T-8.1: comandos `odss run`, `odss validate` y `odss report`, con un resumen de cualquier simulación.
 - T-6.2 y T-6.3: pérdida en espacio libre, balance del enlace de bajada y reporte por pase (sección 6.7).
 - T-6.1 y T-6.4: estaciones terrenas y sus pases (sección 6.7). Las estaciones se definen en el escenario, no en un archivo aparte, para que los resultados guarden todo lo necesario para repetirlos.
@@ -1212,7 +1213,7 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 
 **T-8.2 Escenarios de ejemplo**
 
-- Descripción: un escenario por órbita de referencia, documentado.
+- Descripción: un escenario por órbita de referencia, documentado, con todos los subsistemas y el mismo satélite. El [reporte de órbitas](validacion/orbitas.md) los compara.
 - Criterios de aceptación: cada escenario se ejecuta sin errores en la integración continua.
 - Dependencias: T-8.1.
 

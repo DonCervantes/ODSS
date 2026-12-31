@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 import odss
@@ -59,6 +60,24 @@ def test_run_produces_results_and_reports(
     assert "| Ciudad Universitaria, sin pases | - | - | - |" in summary
     assert "| Svalbard | 2025-03-01 00:20:56 | 2,1 | 5,5 |" in summary
     assert "## Resultado" not in summary
+
+
+def test_complete_mission_makes_every_report(tmp_path: Path) -> None:
+    """Todos los subsistemas funcionan juntos y no cambian la órbita."""
+    short = ("duracion_s = 86400", "duracion_s = 6000")
+    path = shorten("mision_600km", tmp_path, short)
+    folder = tmp_path / "completa"
+    assert main(["run", str(path), "-o", str(folder)]) == 0
+    names = {item.stem for item in folder.glob("*.md")}
+    assert names == {"resumen", "energia", "temperatura", "enlace"}
+    text = path.read_text("utf-8")
+    path.write_text(text[: text.index("[actitud]")], encoding="utf-8")
+    assert main(["run", str(path), "-o", str(tmp_path / "orbita")]) == 0
+    complete, orbit = (
+        load_results(tmp_path / name / "resultados.h5").series["OrbitState/r_eci"]
+        for name in ("completa", "orbita")
+    )
+    assert np.max(np.abs(complete - orbit)) < 1e-3
 
 
 def test_existing_files_are_not_replaced_by_accident(
