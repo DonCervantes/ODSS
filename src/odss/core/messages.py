@@ -6,6 +6,7 @@ arreglo y su unidad, que también se guarda con los resultados. En la forma, ``N
 admite cualquier tamaño.
 """
 
+import math
 from dataclasses import dataclass, field, fields
 
 import numpy as np
@@ -31,22 +32,39 @@ class Message:
     t: float
 
     def __post_init__(self) -> None:
-        for item in fields(self):
-            value = getattr(self, item.name)
-            if "shape" in item.metadata:
+        for name, shape in _shapes(type(self)):
+            value = getattr(self, name)
+            if shape is None:
+                finite = math.isfinite(value)
+            else:
                 value = np.array(value, dtype=np.float64)
-                if not _matches(value.shape, item.metadata["shape"]):
+                if value.shape != shape and not _matches(value.shape, shape):
                     raise ValueError(
-                        f"{type(self).__name__}.{item.name} debe tener forma "
-                        f"{item.metadata['shape']}, no {value.shape}"
+                        f"{type(self).__name__}.{name} debe tener forma "
+                        f"{shape}, no {value.shape}"
                     )
                 value.setflags(write=False)
-                object.__setattr__(self, item.name, value)
-            if not np.isfinite(value).all():
-                raise ValueError(f"{type(self).__name__}.{item.name} no es finito")
+                object.__setattr__(self, name, value)
+                # En arreglos tan cortos, esto es más rápido que NumPy.
+                finite = all(map(math.isfinite, value.ravel().tolist()))
+            if not finite:
+                raise ValueError(f"{type(self).__name__}.{name} no es finito")
 
 
-def _matches(shape: tuple[int, ...], expected: tuple[int | None, ...]) -> bool:
+Shape = tuple[int | None, ...]
+
+_SHAPES: dict[type, list[tuple[str, Shape | None]]] = {}
+
+
+def _shapes(kind: type[Message]) -> list[tuple[str, Shape | None]]:
+    """Obtener el nombre y la forma de cada campo, o ``None`` si es un número."""
+    # Se guarda porque se crean varios mensajes en cada intervalo.
+    if kind not in _SHAPES:
+        _SHAPES[kind] = [(f.name, f.metadata.get("shape")) for f in fields(kind)]
+    return _SHAPES[kind]
+
+
+def _matches(shape: tuple[int, ...], expected: Shape) -> bool:
     return len(shape) == len(expected) and all(
         size in (None, found) for found, size in zip(shape, expected, strict=True)
     )

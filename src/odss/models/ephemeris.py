@@ -4,6 +4,7 @@ Son estados geométricos, sin corregir por el tiempo que tarda la luz ni por
 aberración: la dirección aparente del Sol difiere en unos 20 segundos de arco.
 """
 
+from functools import lru_cache
 from typing import Any
 
 import erfa
@@ -29,9 +30,22 @@ def sun_state(t: float) -> tuple[Array, Array]:
     ----------
     ERFA ``epv00``, basada en VSOP2000. Válida de 1900 a 2100.
     """
+    return _sun_state(t)
+
+
+@lru_cache(maxsize=8)
+def _sun_state(t: float) -> tuple[Array, Array]:
+    """Calcular el estado del Sol, en arreglos de solo lectura.
+
+    Se guardan los últimos resultados porque varios componentes piden el mismo
+    instante en cada intervalo.
+    """
     heliocentric, _ = erfa.epv00(*julian_date_tt(t))
     r, v = _si(heliocentric)
-    return -r, -v
+    r, v = -r, -v
+    r.setflags(write=False)
+    v.setflags(write=False)
+    return r, v
 
 
 def moon_state(t: float) -> tuple[Array, Array]:

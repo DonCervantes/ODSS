@@ -8,6 +8,7 @@ paso y es el integrador de las simulaciones.
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+from operator import lt
 from typing import Protocol
 
 import numpy as np
@@ -166,8 +167,8 @@ def _validate(t0: float, y0: ArrayLike, times: ArrayLike) -> tuple[Array, Array]
     outputs = np.array(times, dtype=np.float64)
     if outputs.ndim != 1 or len(outputs) == 0:
         raise ValueError("Se necesita al menos un tiempo de salida")
-    steps = np.diff(outputs, prepend=t0)
-    if not (np.isfinite(steps).all() and (steps > 0.0).all()):
+    limits = [t0, *outputs.tolist()]
+    if not (all(map(math.isfinite, limits)) and all(map(lt, limits, limits[1:]))):
         raise ValueError("Los tiempos deben ser finitos, crecientes y mayores que t0")
     return y, outputs
 
@@ -177,7 +178,8 @@ def _checked(f: Derivative) -> Derivative:
 
     def checked(t: float, y: Array) -> Array:
         dy = np.asarray(f(t, y), dtype=np.float64)
-        if not np.isfinite(dy).all():
+        # En vectores tan cortos, esto es más rápido que NumPy.
+        if not all(map(math.isfinite, dy.ravel().tolist())):
             raise IntegrationError(f"La derivada no es finita en t = {t} s")
         return dy
 
