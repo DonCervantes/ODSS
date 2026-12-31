@@ -48,6 +48,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 | D-15 | Marcos y tiempo con pyerfa y datos de orientación terrestre (EOP) | Cerrada | Rotar solo con GMST no permite cumplir REQ-ORB-002. |
 | D-16 | Nombre y repositorio: ODSS, público en GitHub | Cerrada | Decisión del autor. |
 | D-17 | Fechas de inicio y del PDR | Pendiente | Aún no definidas. |
+| D-18 | Escenarios en TOML, con kilómetros y grados | Cerrada | Python 3.11 lo lee sin dependencias. Cada campo lleva su unidad en el nombre. |
 
 ### 0.3 Cambios
 
@@ -61,6 +62,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-1.7: `reset` sustituye a `configure`, y se documentan las reglas del planificador.
 - T-2.2: tolerancia de la precesión y comparación con Orekit.
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
+- T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.10: serie de EOP incluida y tolerancia frente a Orekit.
 
 **Versión 0.2**
@@ -118,7 +120,7 @@ El aporte de la tesis no es el cálculo de órbitas, que ya existe en varias her
 | REQ-SYS-004 | Cada subsistema puede ejecutarse y probarse de forma independiente. | Pruebas unitarias por módulo. | Propuesto |
 | REQ-SYS-005 | Los subsistemas intercambian información a través de un bus de mensajes tipado. | Prueba de integración con dos subsistemas. | Propuesto |
 | REQ-SYS-006 | Una simulación es reproducible: misma configuración y semilla producen los mismos resultados. | Comparación de hashes de salida en dos ejecuciones. | Propuesto |
-| REQ-SYS-007 | La configuración de cada simulación se guarda en un archivo versionado (YAML o TOML). | Inspección del archivo de salida. | Propuesto |
+| REQ-SYS-007 | La configuración de cada simulación se guarda en un archivo versionado (TOML). | Inspección del archivo de salida. | Propuesto |
 
 ### 3.2 Requisitos de órbita
 
@@ -201,7 +203,7 @@ Además hay dos adaptadores externos: uno hacia Basilisk y otro hacia Orekit, pa
 
 ```
 src/odss/
-├── config/            # Lectura y validación de escenarios (YAML/TOML)
+├── config/            # Lectura y validación de escenarios (TOML)
 ├── core/
 │   ├── time.py        # Conversión UTC, TT, JD, GMST
 │   ├── frames.py      # ECI, ECEF, cuerpo (B), transformaciones
@@ -333,7 +335,7 @@ Los mensajes son dataclasses inmutables, con arreglos de solo lectura. El tipo d
 ```mermaid
 flowchart TB
     subgraph CFG[Configuración]
-        A[Escenario YAML/TOML] --> B[Validador de configuración]
+        A[Escenario TOML] --> B[Validador de configuración]
     end
 
     subgraph CORE[Núcleo]
@@ -839,8 +841,8 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 
 **T-1.8 Configuración por archivo**
 
-- Descripción: lectura y validación de escenarios YAML o TOML.
-- Criterios de aceptación: un archivo con campos faltantes o fuera de rango produce un error antes de iniciar la simulación.
+- Descripción: lectura y validación de escenarios TOML. El archivo `escenarios/heliosincrona_500km.toml` documenta todos los campos.
+- Criterios de aceptación: un archivo con campos faltantes, desconocidos o fuera de rango produce un error, que indica el campo, antes de iniciar la simulación.
 - Dependencias: T-1.7.
 
 **T-1.9 Salida de resultados**
@@ -1082,7 +1084,7 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 **T-8.1 Interfaz de línea de comandos**
 
 - Descripción: comandos para ejecutar, validar y reportar escenarios.
-- Criterios de aceptación: `odss run escenario.yaml` produce resultados y reporte.
+- Criterios de aceptación: `odss run escenario.toml` produce resultados y reporte.
 - Dependencias: T-1.8, T-1.9.
 
 **T-8.2 Escenarios de ejemplo**
