@@ -58,10 +58,12 @@ class Chart:
         Nombre y unidad de cada eje.
     series
         De una a tres series.
-    limit
-        Nombre y valor de una línea de referencia, si la hay.
+    limits
+        Nombre y valor de cada línea de referencia.
     log
-        Usa un eje vertical logarítmico. El lineal empieza en cero.
+        Usa un eje vertical logarítmico.
+    from_zero
+        Empieza el eje vertical lineal en cero.
     """
 
     name: str
@@ -69,23 +71,30 @@ class Chart:
     x_label: str
     y_label: str
     series: Sequence[Series]
-    limit: tuple[str, float] | None = None
+    limits: Sequence[tuple[str, float]] = ()
     log: bool = False
+    from_zero: bool = True
 
 
 @dataclass(frozen=True, slots=True)
 class Criterion:
-    """Criterio de aceptación: el valor medido debe ser menor que el límite."""
+    """Criterio de aceptación: el valor medido debe ser menor que el límite.
+
+    Con ``inclusive`` también puede ser igual.
+    """
 
     case: str
     description: str
     measured: float
     limit: float
     unit: str
+    inclusive: bool = False
 
     @property
     def passed(self) -> bool:
         """Indica si se cumple. Un valor no finito nunca cumple."""
+        if self.inclusive and self.measured == self.limit:
+            return True
         return self.measured < self.limit
 
 
@@ -115,6 +124,8 @@ class Report:
         Valores que permiten repetir el caso, incluidas la semilla y las versiones.
     metrics
         Tabla de métricas.
+    details
+        Otras tablas, con su título.
     charts
         Gráficas.
     """
@@ -127,6 +138,7 @@ class Report:
     configuration: dict[str, str]
     metrics: Table
     charts: Sequence[Chart]
+    details: Sequence[tuple[str, Table]] = ()
 
     @property
     def identifier(self) -> str:
@@ -187,6 +199,7 @@ def _markdown(report: Report) -> str:
         report.summary,
         "## Resultado",
         _table(criteria),
+        *(f"## {title}\n\n{_table(table)}" for title, table in report.details),
         "## Métricas",
         _table(report.metrics),
         *(f"![{chart.title}]({chart.name}.svg)" for chart in report.charts),
@@ -215,16 +228,16 @@ def _draw(chart: Chart, path: Path) -> None:
     with mpl.rc_context(style):
         figure = Figure(figsize=(8.0, 4.2), layout="constrained")
         axes = figure.add_subplot()
-        if chart.limit is not None:
-            name, value = chart.limit
+        for name, value in chart.limits:
             axes.axhline(value, color=_MUTED, linewidth=1.5, linestyle=(0, (6, 4)))
+            # En el margen derecho, para que ninguna serie cruce el texto.
             axes.annotate(
-                f"{name}: {format_number(value)}",
-                (0.99, value),
+                f"{name}\n{format_number(value)}",
+                (1.0, value),
                 xycoords=("axes fraction", "data"),
-                xytext=(0, 4),
+                xytext=(6, 0),
                 textcoords="offset points",
-                ha="right",
+                va="center",
                 color=_MUTED,
             )
         for color, series in zip(COLORS, chart.series, strict=False):
@@ -243,7 +256,7 @@ def _draw(chart: Chart, path: Path) -> None:
             )
         if chart.log:
             axes.set_yscale("log")
-        else:
+        elif chart.from_zero:
             axes.set_ylim(bottom=0.0)
         several = len(chart.series) > 1
         # Deja sitio a la leyenda, que va entre el título y los ejes.

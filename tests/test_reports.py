@@ -33,7 +33,7 @@ def report(series: int = 2) -> Report:
         configuration={"Semilla": "7"},
         metrics=Table(("Caso", "RMS"), [("uno", "2")]),
         charts=[
-            Chart("figura", "Título", "x", "y", lines, ("Límite", 2.0), log=True),
+            Chart("figura", "Título", "x", "y", lines, [("Límite", 2.0)], log=True),
             Chart("lineal", "Otra", "x", "y", lines),
         ],
     )
@@ -69,6 +69,13 @@ def test_identifier_depends_on_the_configuration() -> None:
 @pytest.mark.parametrize("measured", [0.1, 1.0, math.nan, math.inf])
 def test_criterion_fails_at_the_limit_or_without_a_value(measured: float) -> None:
     assert not Criterion("A", "", measured, 0.1, "").passed
+
+
+@pytest.mark.parametrize(
+    ("measured", "passed"), [(0.0, True), (1e-9, False), (math.nan, False)]
+)
+def test_inclusive_criterion_accepts_the_limit(measured: float, passed: bool) -> None:
+    assert Criterion("A", "", measured, 0.0, "", inclusive=True).passed is passed
 
 
 @pytest.mark.parametrize("series", [0, 4])

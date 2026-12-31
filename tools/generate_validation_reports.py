@@ -13,7 +13,8 @@ from tempfile import TemporaryDirectory
 from odss.config import load_scenario
 from odss.io.energy_report import energy_report
 from odss.io.reports import Report, write_report
-from odss.io.results import load_results, run_to_file
+from odss.io.results import Results, load_results, run_to_file
+from odss.io.thermal_report import thermal_report
 from odss.validation.attitude import attitude_report, compare_attitude
 
 ROOT = Path(__file__).parents[1]
@@ -28,13 +29,23 @@ def attitude() -> Report:
 
 def energy() -> Report:
     """Resumir la energía del escenario de ejemplo."""
+    return energy_report(simulate("energia_3u"))
+
+
+def temperature() -> Report:
+    """Resumir las temperaturas del escenario de ejemplo."""
+    return thermal_report(simulate("termico_3u"))
+
+
+def simulate(name: str) -> Results:
+    """Simular un escenario de ejemplo."""
     with TemporaryDirectory() as folder:
-        path = Path(folder) / "energia.h5"
-        run_to_file(load_scenario(ROOT / "escenarios/energia_3u.toml"), path)
-        return energy_report(load_results(path))
+        path = Path(folder) / "resultados.h5"
+        run_to_file(load_scenario(ROOT / f"escenarios/{name}.toml"), path)
+        return load_results(path)
 
 
-REPORTS = {"actitud": attitude, "energia": energy}
+REPORTS = {"actitud": attitude, "energia": energy, "temperatura": temperature}
 
 
 def main() -> None:

@@ -210,7 +210,7 @@ def energy_report(results: Results) -> Report:
                 series=[
                     Series("Carga", hours, 100.0 * results.series["PowerState/soc"])
                 ],
-                limit=("Carga mínima", minimum),
+                limits=[("Carga mínima", minimum)],
             ),
         ],
     )

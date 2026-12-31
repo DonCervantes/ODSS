@@ -382,6 +382,7 @@ emisividad = 0.8
 nombre = "bateria"
 capacidad_termica_j_k = 200
 temperatura_inicial_c = 20
+temperatura_minima_c = 0
 calor_interno_w = 2
 [[termico.conductancias]]
 nodo_a = "bateria"
@@ -406,6 +407,7 @@ def test_thermal_model_is_read_and_simulated(tmp_path: Path) -> None:
         assert thermal.network.conductances == (Conductance(1, 0, 0.4),)
         assert thermal.initial_temperature == pytest.approx((283.15, 293.15))
         assert thermal.earth == EarthRadiation(0.29, 239.7)
+        assert thermal.limits == ((-math.inf, math.inf), (273.15, math.inf))
         states: list[ThermalState] = []
 
         def record(_: float, bus: Bus, states: list[ThermalState] = states) -> None:
@@ -422,6 +424,12 @@ def test_thermal_model_is_read_and_simulated(tmp_path: Path) -> None:
     [
         ("j_k = 3000", "j_k = 0.5", r"nodos\[1\].capacidad_termica_j_k"),
         ("inicial_c = 20", "inicial_c = -300", r"nodos\[2\].temperatura_inicial_c"),
+        ("minima_c = 0", "minima_c = -274", r"nodos\[2\].temperatura_minima_c"),
+        (
+            "minima_c = 0",
+            "minima_c = 0\ntemperatura_maxima_c = 0",
+            r"nodos\[2\].temperatura_maxima_c = 0 debe ser mayor que 0",
+        ),
         ("interno_w = 2", "interno_w = -2", r"nodos\[2\].calor_interno_w"),
         ("[termico]", "[termico]\nalbedo = 1.2", "termico.albedo"),
         ("[termico]", "[termico]\ninfrarrojo_tierra_w_m2 = -1", "infrarrojo_tierra"),

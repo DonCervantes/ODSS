@@ -47,6 +47,8 @@ from odss.io.reports import write_report
 write_report(energy_report(results), Path("energia.md"))
 ```
 
+Si incluye la temperatura, `thermal_report`, del módulo `odss.io.thermal_report`, señala cuándo sale cada nodo de sus límites, como en [este otro](docs/validacion/temperatura.md).
+
 El archivo HDF5 guarda también el escenario y las versiones usadas, para poder repetir la simulación.
 
 ## Documentación
