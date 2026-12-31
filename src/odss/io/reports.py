@@ -1,4 +1,4 @@
-"""Reportes de validación en Markdown, con gráficas en SVG.
+"""Reportes en Markdown, con gráficas en SVG.
 
 El reporte no depende de la fecha ni de la ruta de ejecución: los mismos datos
 producen el mismo texto.
@@ -6,7 +6,7 @@ producen el mismo texto.
 
 import hashlib
 import math
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -46,7 +46,7 @@ class Series:
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Chart:
-    """Gráfica con eje vertical logarítmico.
+    """Gráfica de una a tres series.
 
     Attributes
     ----------
@@ -59,7 +59,9 @@ class Chart:
     series
         De una a tres series.
     limit
-        Nombre y valor de una línea de referencia.
+        Nombre y valor de una línea de referencia, si la hay.
+    log
+        Usa un eje vertical logarítmico. El lineal empieza en cero.
     """
 
     name: str
@@ -67,7 +69,8 @@ class Chart:
     x_label: str
     y_label: str
     series: Sequence[Series]
-    limit: tuple[str, float]
+    limit: tuple[str, float] | None = None
+    log: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,7 +99,7 @@ class Table:
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Report:
-    """Contenido de un reporte de validación.
+    """Contenido de un reporte.
 
     Attributes
     ----------
@@ -152,6 +155,18 @@ def format_number(value: float) -> str:
     return f"{mantissa} × 10{superscript}"
 
 
+def format_values(values: Iterable[float], unit: str = "") -> str:
+    """Escribir una lista de números con hasta cinco cifras y su unidad."""
+    # Con punto y coma, porque la coma separa los decimales.
+    text = "; ".join(f"{value:.5g}".replace(".", ",") for value in values)
+    return f"{text} {unit}".rstrip()
+
+
+def fingerprint(text: str) -> str:
+    """Escribir los primeros 16 dígitos del SHA-256 de un texto."""
+    return f"`{hashlib.sha256(text.encode()).hexdigest()[:16]}`"
+
+
 def _markdown(report: Report) -> str:
     criteria = Table(
         ("Caso", "Criterio", "Medido", "Límite", "Resultado"),
@@ -200,21 +215,21 @@ def _draw(chart: Chart, path: Path) -> None:
     with mpl.rc_context(style):
         figure = Figure(figsize=(8.0, 4.2), layout="constrained")
         axes = figure.add_subplot()
-        axes.set_yscale("log")
-        name, value = chart.limit
-        axes.axhline(value, color=_MUTED, linewidth=1.5, linestyle=(0, (6, 4)))
-        axes.annotate(
-            f"{name}: {format_number(value)}",
-            (0.99, value),
-            xycoords=("axes fraction", "data"),
-            xytext=(0, 4),
-            textcoords="offset points",
-            ha="right",
-            color=_MUTED,
-        )
+        if chart.limit is not None:
+            name, value = chart.limit
+            axes.axhline(value, color=_MUTED, linewidth=1.5, linestyle=(0, (6, 4)))
+            axes.annotate(
+                f"{name}: {format_number(value)}",
+                (0.99, value),
+                xycoords=("axes fraction", "data"),
+                xytext=(0, 4),
+                textcoords="offset points",
+                ha="right",
+                color=_MUTED,
+            )
         for color, series in zip(COLORS, chart.series, strict=False):
             # El eje logarítmico no admite el error nulo del instante inicial.
-            visible = series.y > 0.0
+            visible = series.y > (0.0 if chart.log else -math.inf)
             axes.plot(
                 series.x[visible],
                 series.y[visible],
@@ -226,7 +241,13 @@ def _draw(chart: Chart, path: Path) -> None:
                 markeredgecolor="white",
                 solid_capstyle="round",
             )
-        axes.set_title(chart.title, loc="left", fontsize=11, pad=30)
+        if chart.log:
+            axes.set_yscale("log")
+        else:
+            axes.set_ylim(bottom=0.0)
+        several = len(chart.series) > 1
+        # Deja sitio a la leyenda, que va entre el título y los ejes.
+        axes.set_title(chart.title, loc="left", fontsize=11, pad=30 if several else 10)
         axes.set_xlabel(chart.x_label, color=_MUTED)
         axes.set_ylabel(chart.y_label, color=_MUTED)
         axes.margins(x=0.02)
@@ -234,7 +255,7 @@ def _draw(chart: Chart, path: Path) -> None:
         axes.set_axisbelow(True)
         axes.tick_params(colors=_MUTED, which="both", length=0)
         axes.spines[:].set_visible(False)
-        if len(chart.series) > 1:
+        if several:
             axes.legend(
                 loc="lower left",
                 bbox_to_anchor=(-0.01, 1.0),

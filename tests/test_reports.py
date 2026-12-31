@@ -32,7 +32,10 @@ def report(series: int = 2) -> Report:
         assumptions=["supuesto"],
         configuration={"Semilla": "7"},
         metrics=Table(("Caso", "RMS"), [("uno", "2")]),
-        charts=[Chart("figura", "Título", "x", "y", lines, ("Límite", 2.0))],
+        charts=[
+            Chart("figura", "Título", "x", "y", lines, ("Límite", 2.0), log=True),
+            Chart("lineal", "Otra", "x", "y", lines),
+        ],
     )
 
 
@@ -52,7 +55,7 @@ def test_report_contains_every_section(tmp_path: Path) -> None:
 def test_same_data_produces_the_same_files(tmp_path: Path) -> None:
     for name in ("a", "b"):
         write_report(report(), tmp_path / name / "reporte.md")
-    for name in ("reporte.md", "figura.svg"):
+    for name in ("reporte.md", "figura.svg", "lineal.svg"):
         first, second = (tmp_path / folder / name for folder in ("a", "b"))
         assert first.read_bytes() == second.read_bytes()
 
