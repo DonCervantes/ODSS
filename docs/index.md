@@ -4,6 +4,7 @@ Simulador modular de subsistemas de nanosatélites CubeSat. Está en desarrollo 
 
 - [Primeros pasos, en Google Colab](https://colab.research.google.com/github/DonCervantes/ODSS/blob/main/cuadernos/primeros_pasos.ipynb)
 - [Especificaciones técnicas](especificaciones.md)
+- [Verificación y validación](verificacion.md)
 - [Precesión del nodo](validacion/precesion.md)
 - [Sombra y pases](validacion/eventos.md)
 - [Validación de la actitud](validacion/actitud.md)

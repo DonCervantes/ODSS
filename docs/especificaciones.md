@@ -67,7 +67,8 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
-- T-8.3: cuaderno `cuadernos/primeros_pasos.ipynb`, que se abre en Google Colab. La integración continua lo ejecuta de principio a fin.
+- T-7.7: [documento de verificación y validación](verificacion.md), con la estructura de NASA-STD-7009B. Falta la revisión del asesor (D-08).
+- T-8.3: cuaderno `cuadernos/primeros_pasos.ipynb`, que se abre en Google Colab. La integración continua lo ejecuta de principio a fin. Se comprobó en Colab el 1 de enero de 2027, sin errores.
 - T-7.3: sombra (VAL-ORB-04) y pases (VAL-COM-02) frente a GMAT R2026a, en `docs/validacion/eventos.md`. GMAT tampoco es una dependencia: la referencia se genera con una herramienta.
 - T-7.2: precesión del nodo frente a SGP4 (VAL-ORB-02), con límite de 1 km entre los planos orbitales en 24 h, y conversión de TEME a GCRF. Como con Basilisk, la referencia se genera con una herramienta y SGP4 no es una dependencia.
 - T-7.6: medición de velocidad (BM-01) con `tools/benchmark_orbit.py`, y menos trabajo repetido en cada intervalo.
@@ -140,6 +141,8 @@ El aporte de la tesis no es el cálculo de órbitas, que ya existe en varias her
 ## 3. PDR: Revisión preliminar de diseño
 
 ### 3.1 Requisitos del sistema
+
+El [documento de verificación y validación](verificacion.md) indica la evidencia de cada requisito y si se cumple. «Propuesto» significa que el requisito aún no está acordado con el asesor.
 
 | ID | Requisito | Criterio de verificación | Estado |
 |---|---|---|---|
@@ -1208,7 +1211,7 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 
 **T-7.7 Documento de verificación y validación**
 
-- Descripción: documento que sigue la estructura de NASA-STD-7009 con el plan, los casos y los resultados.
+- Descripción: [documento](verificacion.md) que sigue la estructura de NASA-STD-7009B con el plan, los casos y los resultados.
 - Criterios de aceptación: revisado por el asesor.
 - Dependencias: T-7.5, todos los casos VAL.
 
@@ -1306,7 +1309,7 @@ Estas referencias deben verificarse (editorial, edición, año y DOI) antes de c
 - Alken, P., et al. (2021). International Geomagnetic Reference Field: the thirteenth generation. *Earth, Planets and Space*.
 - Stephens, G. L., et al. (2012). An update on Earth's energy balance in light of the latest global observations. *Nature Geoscience*, 5.
 - Stephens, G. L., et al. (2015). The albedo of Earth. *Reviews of Geophysics*, 53.
-- NASA-STD-7009. *Standard for Models and Simulations*.
+- NASA (2024). NASA-STD-7009B, *Standard for Models and Simulations*.
 - Heidt, H., et al. (2000). CubeSat: A new generation of picosatellite for education and industry low-cost space experimentation. *SmallSat Conference*.
 - Cal Poly. *CubeSat Design Specification*. Revisión vigente.
 - Orekit (CS GROUP). Biblioteca abierta de astrodinámica. https://www.orekit.org

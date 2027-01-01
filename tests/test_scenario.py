@@ -162,6 +162,24 @@ def test_drag_with_a_custom_atmosphere(tmp_path: Path) -> None:
     assert scenario.dynamics.drag == Drag(4.0, 0.03, 2.2, atmosphere)
 
 
+def test_heaviest_satellite_is_less_affected_by_drag(tmp_path: Path) -> None:
+    """REQ-SYS-001: con 6 kg, el máximo de un 3U, el arrastre pesa 4/6 que con 4 kg."""
+
+    def final_position(text: str) -> np.ndarray:
+        positions = []
+        scenario = load_scenario(write(tmp_path, text))
+        scenario.simulation().run(
+            lambda t, bus: positions.append(bus.latest(OrbitState).r_eci)
+        )
+        return positions[-1]
+
+    free = final_position(MINIMAL)
+    light = final_position(MINIMAL + DRAG) - free
+    heavy = final_position(MINIMAL + DRAG.replace("masa_kg = 4", "masa_kg = 6")) - free
+    assert np.linalg.norm(light) > 0.01
+    np.testing.assert_allclose(heavy, light * 4 / 6, atol=1e-4)
+
+
 def test_each_force_is_selected_separately(tmp_path: Path) -> None:
     def dynamics(forces: str) -> OrbitDynamics:
         text = f"{MINIMAL}[fuerzas]\nj2 = false\n{forces}\n[satelite]\n{SATELLITE}"

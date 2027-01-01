@@ -5,7 +5,8 @@ theme:
 nav:
   - Inicio: index.md
   - Especificaciones: especificaciones.md
-  - Validación:
+  - Verificación y validación: verificacion.md
+  - Reportes de validación:
       - Precesión del nodo: validacion/precesion.md
       - Sombra y pases: validacion/eventos.md
       - Actitud: validacion/actitud.md
@@ -27,6 +28,7 @@ markdown_extensions:
   - tables
   - pymdownx.arithmatex:
       generic: true
+  - pymdownx.tasklist
   - pymdownx.superfences:
       custom_fences:
         - name: mermaid
