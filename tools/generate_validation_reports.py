@@ -22,6 +22,7 @@ from odss.io.reports import Report, Table, fingerprint, write_report
 from odss.io.results import Results, load_results, run_to_file
 from odss.io.thermal_report import thermal_report
 from odss.validation.attitude import attitude_report, compare_attitude
+from odss.validation.events import compare_events, events_report
 from odss.validation.orbit import compare_nodes, node_report
 
 ROOT = Path(__file__).parents[1]
@@ -38,6 +39,12 @@ def precession() -> Report:
     """Comparar la precesión del nodo con SGP4."""
     reference = ROOT / "tests/data/sgp4_orbits.json"
     return node_report(reference, compare_nodes(reference))
+
+
+def events() -> Report:
+    """Comparar la sombra y los pases con GMAT."""
+    reference = ROOT / "tests/data/gmat_events.json"
+    return events_report(reference, compare_events(reference))
 
 
 def energy() -> Report:
@@ -157,6 +164,7 @@ def simulate(name: str) -> Results:
 REPORTS = {
     "actitud": attitude,
     "precesion": precession,
+    "eventos": events,
     "energia": energy,
     "temperatura": temperature,
     "enlace": link,

@@ -7,6 +7,7 @@ nav:
   - Especificaciones: especificaciones.md
   - Validación:
       - Precesión del nodo: validacion/precesion.md
+      - Sombra y pases: validacion/eventos.md
       - Actitud: validacion/actitud.md
       - Energía: validacion/energia.md
       - Temperatura: validacion/temperatura.md
