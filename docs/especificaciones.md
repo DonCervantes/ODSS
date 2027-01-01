@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-7.8: [análisis de sensibilidad](validacion/sensibilidad.md) de la misión de 400 km a 20 datos, casi todos supuestos.
 - T-7.7: [documento de verificación y validación](verificacion.md), con la estructura de NASA-STD-7009B. Falta la revisión del asesor (D-08).
 - T-8.3: cuaderno `cuadernos/primeros_pasos.ipynb`, que se abre en Google Colab. La integración continua lo ejecuta de principio a fin. Se comprobó en Colab el 1 de enero de 2027, sin errores.
 - T-7.3: sombra (VAL-ORB-04) y pases (VAL-COM-02) frente a GMAT R2026a, en `docs/validacion/eventos.md`. GMAT tampoco es una dependencia: la referencia se genera con una herramienta.
@@ -1215,6 +1216,12 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 - Criterios de aceptación: revisado por el asesor.
 - Dependencias: T-7.5, todos los casos VAL.
 
+**T-7.8 Análisis de sensibilidad**
+
+- Descripción: efecto de cada dato supuesto del satélite en la energía, la temperatura, la órbita y el enlace, uno cada vez.
+- Criterios de aceptación: [reporte](validacion/sensibilidad.md) con el intervalo de cada dato, su origen y su efecto.
+- Dependencias: T-8.2.
+
 ### Épica E8. Interfaz y uso (Semestre 4)
 
 **T-8.1 Interfaz de línea de comandos**
@@ -1309,6 +1316,7 @@ Estas referencias deben verificarse (editorial, edición, año y DOI) antes de c
 - Alken, P., et al. (2021). International Geomagnetic Reference Field: the thirteenth generation. *Earth, Planets and Space*.
 - Stephens, G. L., et al. (2012). An update on Earth's energy balance in light of the latest global observations. *Nature Geoscience*, 5.
 - Stephens, G. L., et al. (2015). The albedo of Earth. *Reviews of Geophysics*, 53.
+- NASA Goddard Space Flight Center (1995). [GD-AP-2301, *Earth Orbit Environmental Heating*](https://extapps.ksc.nasa.gov/Reliability/Documents/Preferred_Practices/2301.pdf). Intervalos del albedo y del infrarrojo terrestre.
 - NASA (2024). NASA-STD-7009B, *Standard for Models and Simulations*.
 - Heidt, H., et al. (2000). CubeSat: A new generation of picosatellite for education and industry low-cost space experimentation. *SmallSat Conference*.
 - Cal Poly. *CubeSat Design Specification*. Revisión vigente.
