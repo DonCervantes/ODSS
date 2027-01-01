@@ -1,0 +1,207 @@
+# Verificación y validación
+
+**Estado:** borrador para la revisión del asesor (T-7.7). Falta completar lo que indica la [sección 9](#9-pendientes).
+
+Este documento reúne el plan, los casos y los resultados que respaldan a ODSS. Sigue la estructura de NASA-STD-7009B, *Standard for Models and Simulations* (2024), adaptada a una tesis. No es una certificación de la NASA.
+
+En resumen:
+
+- **Cumplen todos los casos que tienen límite.** ODSS se comparó con Orekit, SGP4, GMAT y Basilisk, y con soluciones analíticas.
+- **No se ha comparado con datos de un satélite real.** Las referencias son otros programas, casi siempre con las mismas hipótesis físicas. Muestran que los modelos están bien programados, no cuánto se acercan a la realidad.
+- **Faltan un análisis de sensibilidad y una revisión independiente.**
+
+## 1. Uso previsto
+
+ODSS sirve para comparar opciones de diseño de un CubeSat en las primeras fases de una misión, y para la enseñanza: órbita, rotación, energía, temperatura y enlace de radio en órbita baja.
+
+No debe usarse para operar un satélite, evitar colisiones, predecir una reentrada ni aceptar equipos de vuelo.
+
+**Criticidad.** La norma la estima con la consecuencia de una decisión equivocada y con cuánto influyen en ella los resultados. Aquí los resultados son académicos y la consecuencia es insignificante, el nivel más bajo, así que no exige aplicar la norma completa. Si se usa para decidir sobre un satélite real, hay que repetir esta evaluación.
+
+## 2. Modelo y límites
+
+Las [especificaciones](especificaciones.md) describen las ecuaciones (sección 6), las constantes con su fuente (4.4), las unidades y los marcos de referencia (4.3) y la arquitectura (5). Estas son las simplificaciones que más limitan los resultados:
+
+| Simplificación | Consecuencia |
+| --- | --- |
+| La gravedad terrestre solo incluye J2. | Sin J3 ni J4, el plano orbital se aparta entre 0,1 y 0,5 km por día de SGP4. |
+| La densidad de la atmósfera solo depende de la altitud. | No sigue la actividad solar, que la cambia varias veces a estas altitudes. Es la mayor incertidumbre de la órbita a largo plazo. |
+| La sombra es un cilindro con el radio ecuatorial. | Dura hasta 21 s de más por órbita. El tiempo al Sol baja alrededor de 0,5 %. |
+| El campo magnético es un dipolo. | Difiere del IGRF completo 25 % en promedio y hasta 67 %. Cambia el tiempo de frenado. |
+| La rotación no incluye el gradiente de gravedad, el arrastre ni la presión solar. | La actitud sin control solo es fiable a corto plazo. |
+| El arrastre y la presión solar usan un área constante. | No dependen de la orientación. |
+| Las temperaturas son de unos pocos nodos. | No hay diferencias dentro de una misma pieza. |
+| El albedo y el infrarrojo de la Tierra son promedios globales. | No siguen las nubes, el terreno ni la estación del año. |
+| El enlace no incluye refracción ni lluvia. | Estas pérdidas se suman a mano en `otras_perdidas_db`. |
+| La orientación terrestre incluida cubre 2024 y 2025. | Para otras fechas hay que indicar otro archivo. Si falta, la simulación no empieza. |
+
+## 3. Plan
+
+- **Verificar** es comprobar que los modelos están bien programados. Cada uno se prueba con una solución analítica o una referencia independiente, nunca con su propia salida. La integración continua ejecuta todas las pruebas en cada cambio, en Linux y Windows y con Python 3.11 y 3.13.
+- **Validar** es comprobar que los resultados se parecen a la realidad para el uso previsto. Por ahora solo se hace de forma indirecta, con programas reconocidos.
+
+Los criterios están en las [especificaciones](especificaciones.md), sección 7. Casi todos se propusieron antes de programar. Hay dos excepciones, que se concretaron cuando ya había resultados:
+
+- **VAL-ACT-01:** el plazo de 2 órbitas se eligió después de ver que el frenado tardaba menos de una (D-21).
+- **VAL-ORB-02:** el límite de 1 km se eligió después de un primer cálculo. Es la exactitud inicial de un TLE según Vallado et al. (2006).
+
+Las referencias externas se generan con los programas de `tools/` y se guardan en `tests/data/`, de modo que cualquiera puede repetir la comparación.
+
+## 4. Resultados de los casos
+
+| Caso | Referencia | Resultado | Límite | Estado | Evidencia |
+| --- | --- | --- | --- | --- | --- |
+| VAL-ORB-01 | Orekit, mismas fuerzas, 24 h | 0,0096 m de error máximo | 1 m | Cumple | `test_solar_forces.py::test_matches_orekit_for_24_hours_with_every_force` |
+| VAL-ORB-02 | SGP4, 24 h | 452 m entre planos orbitales | 1 km | Cumple | [Precesión](validacion/precesion.md) |
+| VAL-ORB-03 | Cálculo manual | 0,0008 s en la duración de la sombra | 1 s | Cumple | `test_solar_forces.py::test_shadow_duration_matches_the_hand_calculation` |
+| VAL-ORB-04 | GMAT, sombra cónica | De 4 a 12 s por cruce con una Tierra esférica | Sin límite | Se reporta | [Sombra y pases](validacion/eventos.md) |
+| VAL-ACT-01 | Basilisk, 2 órbitas | 0,12 °/s al final del frenado | 0,5 °/s | Cumple | [Actitud](validacion/actitud.md) |
+| VAL-ACT-02 | Basilisk, 1 órbita | 0,017° de error máximo | 0,1° | Cumple | [Actitud](validacion/actitud.md) |
+| VAL-EPS-01 | Cálculo manual | 0,01 % en la energía de una órbita | 1 % | Cumple | `test_power.py::test_energy_of_one_orbit_matches_the_manual_calculation` |
+| VAL-THM-01 | Solución analítica | 0,05 K en la temperatura de equilibrio | 1 K | Cumple | `test_thermal.py::test_equilibrium_in_sunlight` |
+| VAL-COM-01 | Fórmula cerrada | 0,0001 dB en la pérdida en espacio libre | 0,01 dB | Cumple | `test_link.py::test_free_space_loss` |
+| VAL-COM-02 | Orekit y GMAT, 49 pases | 0,001 s en el inicio y el fin | 1 s | Cumple | [Sombra y pases](validacion/eventos.md), `test_visibility.py::test_passes_match_orekit` |
+| BM-01 | Medición propia | 8,2 s en la repetición más lenta | 10 s | Cumple, por repetir | [Velocidad](validacion/velocidad.md) |
+
+Son los resultados más desfavorables de cada caso. Si un reporte se actualiza y difiere de esta tabla, vale el reporte.
+
+## 5. Requisitos
+
+| Requisito | Evidencia | Estado |
+| --- | --- | --- |
+| REQ-SYS-001 | Escenarios de un 3U de 4 kg y `test_scenario.py::test_heaviest_satellite_is_less_affected_by_drag`, con 6 kg | Cumple |
+| REQ-SYS-002 | `pyproject.toml` e integración continua con Python 3.11 y 3.13 | Cumple |
+| REQ-SYS-003 | Licencia Apache-2.0 en el repositorio | Cumple |
+| REQ-SYS-004 | Cada módulo tiene sus propias pruebas | Cumple |
+| REQ-SYS-005 | `test_scheduler.py::test_order_follows_the_messages` | Cumple |
+| REQ-SYS-006 | `test_scheduler.py::test_separate_processes_give_the_same_hash`, `test_results.py::test_the_saved_scenario_reproduces_the_file` | Cumple |
+| REQ-SYS-007 | `test_results.py::test_file_describes_how_it_was_made` | Cumple |
+| REQ-ORB-001, REQ-ORB-002 | VAL-ORB-01 | Cumple |
+| REQ-ORB-003 | [Órbitas de referencia](validacion/orbitas.md), `test_scenario.py::test_reference_missions_change_only_the_orbit` | Cumple |
+| REQ-ORB-004 | VAL-ORB-03 y VAL-ORB-04 | Cumple |
+| REQ-ORB-005 | `test_results.py::test_every_orbit_output_describes_the_same_state`, `test_orbit_products.py::test_matches_orekit` | Cumple |
+| REQ-ACT-001 | `test_attitude.py::test_axisymmetric_body_matches_the_exact_attitude`, `test_attitude.py::test_tumbling_body_matches_jacobi_functions` | Cumple |
+| REQ-ACT-002 | VAL-ACT-01 | Cumple; el umbral está por confirmar con el asesor (D-21) |
+| REQ-ACT-003 | VAL-ACT-02 | Cumple |
+| REQ-ACT-004 | `test_magnetic.py::test_saturation_limits_the_size_and_keeps_the_direction` | Cumple |
+| REQ-EPS-001 | VAL-EPS-01 | Cumple |
+| REQ-EPS-002 | [Energía](validacion/energia.md), `test_power.py::test_energy_is_conserved_through_every_limit` | Cumple |
+| REQ-THM-001 | VAL-THM-01, `test_thermal.py::test_transient_of_three_nodes_matches_scipy` | Cumple |
+| REQ-THM-002 | `test_thermal_report.py::test_known_violations_are_found` | Cumple: el simulador avisa. En los ejemplos, la batería baja de 0 °C |
+| REQ-COM-001 | VAL-COM-01, `test_link.py::test_budget_matches_the_hand_calculation` | Cumple |
+| REQ-COM-002 | VAL-COM-02 | Cumple |
+| NFR-001 | BM-01 | Cumple; falta repetir la medición con la computadora enchufada |
+| NFR-002 | Cobertura de 99 % en la integración continua | Cumple |
+| NFR-003 | La integración continua exige documentar cada función pública | Falta una revisión de supuestos y referencias, módulo por módulo |
+| NFR-004 | Ruff y mypy en la integración continua | Cumple |
+
+## 6. Dominio comprobado
+
+Las comparaciones cubren estas condiciones. Fuera de ellas ODSS puede funcionar, pero sin este respaldo, y conviene decirlo al presentar los resultados.
+
+| Magnitud | Condiciones comprobadas |
+| --- | --- |
+| Órbita | Circular, a 400, 500 y 600 km, con inclinaciones de 10°, 51,6° y 97,4° |
+| Duración | 24 h para la órbita, la sombra y los pases; 2 órbitas para la actitud |
+| Fecha | Las órbitas empiezan el 1 de marzo de 2025 |
+| Ángulo beta | De 0 a 60° en la sombra |
+| Frenado | Desde 10 °/s, con la inercia de un 3U |
+| Estaciones | Latitudes de −3° a 78° y elevación mínima de 0 a 10° |
+
+## 7. Incertidumbre y sensibilidad
+
+ODSS no calcula la incertidumbre de sus resultados. Por ahora solo se conocen sus fuentes, con una estimación cualitativa:
+
+| Fuente | Resultado al que afecta | Importancia estimada |
+| --- | --- | --- |
+| Densidad de la atmósfera | Altitud y posición después de varios días | Alta |
+| Propiedades térmicas: absortividad, emisividad y conductancias | Temperaturas | Alta: los valores son supuestos |
+| Área, eficiencia y orientación de los paneles | Energía generada | Alta: los valores son típicos |
+| Ruido y ganancia de la estación, y otras pérdidas | Margen del enlace | Alta: los valores son supuestos |
+| Campo magnético dipolar | Tiempo de frenado | Media |
+| Albedo e infrarrojo de la Tierra | Temperaturas | Media |
+| Forma de la sombra | Energía y temperaturas | Baja: alrededor de 0,5 % del tiempo al Sol |
+| Posición del Sol y la Luna | Órbita | Muy baja: menos de 10 km frente a JPL DE441 |
+| Integración numérica | Todos | Muy baja: menos de 1 cm en 24 h frente a Orekit |
+
+No hay un análisis de sensibilidad. Los [escenarios de referencia](validacion/orbitas.md) muestran el efecto de cambiar la órbita, pero no el de cada parámetro del satélite.
+
+## 8. Evaluación de credibilidad
+
+La norma valora cada factor de 0 a 4. El nivel 0 significa que no hay evidencia suficiente. Esta es una **autoevaluación propuesta**, para que el asesor la revise. Los objetivos también son una propuesta.
+
+**Capacidad del simulador**
+
+| Factor | Nivel | Objetivo | Motivo |
+| --- | --- | --- | --- |
+| Procedencia de los datos | 1 | 2 | Las constantes tienen fuente publicada. Faltan estimaciones de su incertidumbre. |
+| Verificación | 2 | 2 | Métodos documentados para todos los módulos y errores dentro de los requisitos. |
+| Validación | 1 | 2 | El modelo responde al uso previsto y coincide con otros programas. Para subir de nivel hay que compararlo con mediciones o con modelos más completos, ya validados. |
+| Revisión técnica del desarrollo | 0 | 1 | No hay una revisión registrada de este documento ni de las pruebas. |
+| Gestión del proceso | 1 | 1 | Requisitos, control de versiones e integración continua, sin una aprobación formal. |
+
+**Resultados de las misiones de ejemplo**
+
+| Factor | Nivel | Objetivo | Motivo |
+| --- | --- | --- | --- |
+| Adecuación del uso | 1 | 1 | Es el uso previsto, y es la primera vez que se aplica. |
+| Procedencia de las entradas | 1 | 2 | Los valores del satélite son típicos o supuestos, no de uno concreto. |
+| Incertidumbre | 1 | 2 | Las fuentes están identificadas de forma cualitativa (sección 7). |
+| Robustez | 0 | 2 | No hay un análisis de sensibilidad. |
+| Revisión técnica del uso | 0 | 1 | Sin revisión. |
+| Gestión del uso | 1 | 1 | Cada archivo de resultados guarda el escenario y las versiones usadas. |
+
+**Cómo se desarrolla.** Un asistente de inteligencia artificial, Claude, escribe el código, y la persona autora del proyecto revisa y aprueba cada cambio antes de integrarlo. Los commits lo indican. Por eso las comparaciones con programas independientes son especialmente importantes, y por eso este documento no cuenta la revisión del desarrollo como una revisión técnica externa.
+
+## 9. Pendientes
+
+**Para el asesor**
+
+- [ ] Revisar este documento y la autoevaluación de la sección 8.
+- [ ] Confirmar el uso previsto y la criticidad de la sección 1.
+- [ ] Confirmar el objetivo de frenado (D-21).
+
+**Para la persona autora**
+
+- [ ] Añadir las personas responsables y su formación y experiencia, que la norma pide incluir.
+- [ ] Repetir la medición de velocidad con la computadora enchufada.
+- [ ] Revisar los supuestos y las referencias de cada módulo (NFR-003).
+
+**Trabajo que aumentaría la credibilidad**
+
+- [ ] Análisis de sensibilidad de las misiones de ejemplo. Subiría la robustez de los resultados.
+- [ ] Comparación con datos de un satélite real, como órbitas precisas publicadas. Es la única forma de validar frente a la realidad.
+- [ ] Datos de un satélite concreto en lugar de valores típicos.
+
+## 10. Correspondencia con la norma
+
+NASA-STD-7009B tiene 43 requisitos, numerados M&S. Aquí se indica dónde está la evidencia de cada uno.
+
+| Requisitos | Tema | Evidencia | Estado |
+| --- | --- | --- | --- |
+| 40, 14, 22, 23 | Uso previsto, permitido y propuesto | Secciones 1 y 6 | Propuesto |
+| 6 | Criticidad | Sección 1 | Propuesto |
+| 41, 42 | Plan y métricas del proyecto | Especificaciones, secciones 7 a 9 | Parcial: sin plan de mantenimiento |
+| 43 | Criterios de aceptación | Secciones 4 y 8 | Parcial: sin criterios de incertidumbre ni de sensibilidad |
+| 44, 38 | Registros que acompañan a los resultados | Reportes y archivos de resultados | Cubierto |
+| 9, 36 | Revisiones técnicas | — | Pendiente |
+| 51 | Registro de defectos | Historial de cambios | Parcial: sin una lista de defectos |
+| 10, 24 | Datos del sistema real y entradas | Comentarios de los escenarios | Parcial: valores típicos |
+| 45, 46 | Datos, programas, unidades y marcos | `tests/data/`, `uv.lock` y especificaciones, sección 4.3 | Cubierto |
+| 11, 12, 13 | Supuestos, ecuaciones y límites | Sección 2 y especificaciones, sección 6 | Cubierto |
+| 47, 25 | Guía de uso y preparación de las simulaciones | README, cuaderno y escenarios comentados | Cubierto |
+| 15, 16 | Verificación y su dominio | Secciones 3 a 6 | Cubierto |
+| 17, 18 | Validación y su dominio | Secciones 4 y 6 | Parcial: sin datos reales |
+| 19, 21, 28, 29, 33, 34 | Incertidumbre | Sección 7 | Parcial: cualitativa |
+| 26, 27 | Uso fuera del dominio y mensajes de error | Sección 6; los escenarios no válidos se rechazan con una explicación | Parcial: no avisa al salir del dominio |
+| 30 | Sensibilidad | — | Pendiente |
+| 48, 50 | Evaluación de la capacidad | Sección 8 | Propuesto |
+| 31, 35 | Evaluación de los resultados | Sección 8 | Propuesto |
+| 32 | Avisos al presentar resultados | Resumen, sección 2 y reportes | Cubierto |
+| 49, 39 | Riesgo de usar los resultados y su aceptación | Secciones 1 y 2 | Pendiente de aceptar |
+| 37 | Formación y experiencia de las personas | — | Pendiente |
+
+## Referencias
+
+- NASA (2024). [NASA-STD-7009B, *Standard for Models and Simulations*](https://standards.nasa.gov/sites/default/files/standards/NASA/B/1/NASA-STD-7009B-Final-3-5-2024.pdf).
+- Las demás están en las [especificaciones](especificaciones.md), sección 11.

@@ -80,6 +80,7 @@ El archivo HDF5 guarda también el escenario y las versiones usadas, para poder 
 ## Documentación
 
 - [Especificaciones técnicas](docs/especificaciones.md)
+- [Verificación y validación](docs/verificacion.md)
 - [Cómo contribuir](CONTRIBUTING.md)
 
 ## Licencia
