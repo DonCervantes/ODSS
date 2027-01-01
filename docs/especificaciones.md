@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-8.3: cuaderno `cuadernos/primeros_pasos.ipynb`, que se abre en Google Colab. La integración continua lo ejecuta de principio a fin.
 - T-7.3: sombra (VAL-ORB-04) y pases (VAL-COM-02) frente a GMAT R2026a, en `docs/validacion/eventos.md`. GMAT tampoco es una dependencia: la referencia se genera con una herramienta.
 - T-7.2: precesión del nodo frente a SGP4 (VAL-ORB-02), con límite de 1 km entre los planos orbitales en 24 h, y conversión de TEME a GCRF. Como con Basilisk, la referencia se genera con una herramienta y SGP4 no es una dependencia.
 - T-7.6: medición de velocidad (BM-01) con `tools/benchmark_orbit.py`, y menos trabajo repetido en cada intervalo.

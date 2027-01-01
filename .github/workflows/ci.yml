@@ -41,9 +41,11 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install uv
-      - run: uv sync --locked --no-default-groups
+      - run: uv sync --locked --no-default-groups --group cuadernos
       # Simula todos los ejemplos completos, cuatro a la vez.
       - run: ls escenarios/*.toml | xargs -P 4 -n 1 uv run --no-sync odss run
+      # Ejecuta los cuadernos de principio a fin. Falla si una celda falla.
+      - run: uv run --no-sync jupyter execute cuadernos/*.ipynb
       # Solo informa: en estas máquinas compartidas, los tiempos cambian mucho.
       - run: >-
           uv run --no-sync python tools/benchmark_orbit.py
