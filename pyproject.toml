@@ -23,6 +23,7 @@ dependencies = [
 odss = "odss.cli:main"
 
 [dependency-groups]
+cuadernos = ["ipykernel", "nbclient"]
 dev = ["mypy", "pytest", "pytest-cov", "ruff"]
 docs = ["mkdocs<2", "mkdocs-material", "mkdocstrings[python]"]
 

@@ -6,6 +6,10 @@ Es parte de una tesis de maestría de la Facultad de Ingeniería, UNAM.
 
 > **Estado:** en desarrollo inicial. Ya propaga órbitas con gravedad central, J2, arrastre atmosférico, presión de radiación solar y la gravedad del Sol y la Luna. También simula la rotación del satélite y su frenado con el control magnético B-dot, y la energía: paneles, batería y consumos. El modelo térmico calcula la temperatura de varios nodos, con el calor del Sol y de la Tierra. Las comunicaciones incluyen los pases sobre estaciones terrenas y el balance del enlace de bajada.
 
+## Probarlo sin instalar nada
+
+El cuaderno [Primeros pasos](cuadernos/primeros_pasos.ipynb) simula un CubeSat completo y explica los resultados. Se puede [abrir en Google Colab](https://colab.research.google.com/github/DonCervantes/ODSS/blob/main/cuadernos/primeros_pasos.ipynb), que solo pide una cuenta de Google.
+
 ## Instalación
 
 Requiere Python 3.11 o superior.
