@@ -1,4 +1,24 @@
-"""Radiación del Sol y de la Tierra sobre superficies planas."""
+"""Radiación del Sol y de la Tierra sobre superficies planas.
+
+Notes
+-----
+Luz solar: ``P = A G (1 ua / d)² cos θ``, o cero si el Sol está detrás. Radiación de la
+Tierra: factor de vista de una superficie pequeña a una esfera difusa, que vale
+``(R / d)² cos θ`` si la superficie ve la Tierra completa.
+
+Supuestos:
+
+- las superficies son planas, pequeñas frente a su distancia a la Tierra, y no se dan
+  sombra entre ellas;
+- los rayos del Sol son paralelos;
+- la Tierra es una esfera con el radio ecuatorial y radia de forma difusa.
+
+References
+----------
+- Cunningham (1961), *Power Input to a Small Flat Plate from a Diffusely Radiating
+  Sphere, with Application to Earth Satellites*, NASA TN D-710.
+- Gilmore (2002), *Spacecraft Thermal Control Handbook*, capítulo 2.
+"""
 
 import math
 

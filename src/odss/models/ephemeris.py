@@ -1,7 +1,19 @@
 """Posición y velocidad geocéntricas del Sol y de la Luna.
 
-Son estados geométricos, sin corregir por el tiempo que tarda la luz ni por
-aberración: la dirección aparente del Sol difiere en unos 20 segundos de arco.
+Notes
+-----
+Son las series de la biblioteca ERFA.
+
+Supuestos:
+
+- los estados son geométricos, sin corregir por el tiempo que tarda la luz ni por
+  aberración: la dirección aparente del Sol difiere en unos 20 segundos de arco;
+- TT sustituye a TDB, del que difiere en menos de 2 ms.
+
+References
+----------
+- ERFA, funciones ``epv00`` y ``moon98``.
+- Meeus (1998), *Astronomical Algorithms*, capítulo 47: Luna.
 """
 
 from functools import lru_cache

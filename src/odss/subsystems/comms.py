@@ -1,4 +1,19 @@
-"""Comunicaciones con estaciones terrenas."""
+"""Comunicaciones con estaciones terrenas.
+
+Notes
+-----
+En cada intervalo aplica `odss.models.visibility` y `odss.models.link`.
+
+Supuestos:
+
+- solo hay enlace de bajada;
+- el balance se calcula aunque la Tierra tape al satélite: quien lo usa comprueba la
+  elevación.
+
+References
+----------
+Las de `odss.models.visibility` y `odss.models.link`.
+"""
 
 from dataclasses import dataclass
 

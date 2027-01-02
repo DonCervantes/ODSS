@@ -1,4 +1,17 @@
-"""Perturbación gravitatoria de un tercer cuerpo."""
+"""Perturbación gravitatoria de un tercer cuerpo.
+
+Notes
+-----
+``a = μ [(s - r) / |s - r|³ - s / |s|³]``, con la posición geocéntrica ``s`` del cuerpo.
+
+Supuestos:
+
+- el cuerpo y la Tierra se atraen como puntos: se omite el efecto de su achatamiento.
+
+References
+----------
+Montenbruck y Gill (2000), *Satellite Orbits*, capítulo 3.
+"""
 
 import math
 

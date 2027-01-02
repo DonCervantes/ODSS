@@ -4,6 +4,20 @@ Convención de Markley: escalar al final, ``q = [q1, q2, q3, q4]``. El
 cuaternión representa la misma rotación que la matriz [BN], de ECI a cuerpo::
 
     v_cuerpo = quaternion_to_dcm(q) @ v_eci
+
+Notes
+-----
+Supuestos:
+
+- los cuaterniones y las matrices representan rotaciones, sin reflexiones;
+- ``q`` y ``-q`` son la misma rotación.
+
+References
+----------
+- Markley y Crassidis (2014), *Fundamentals of Spacecraft Attitude Determination
+  and Control*, capítulo 2.
+- Shepperd (1978), *Quaternion from Rotation Matrix*, Journal of Guidance and Control
+  1(3), 223-224.
 """
 
 import numpy as np

@@ -1,4 +1,17 @@
-"""Magnitudes derivadas del estado orbital."""
+"""Magnitudes derivadas del estado orbital.
+
+Notes
+-----
+Aplica `odss.core.frames` y `odss.core.elements` al estado de cada intervalo.
+
+Supuestos:
+
+- los de esos dos módulos.
+
+References
+----------
+Las de `odss.core.frames` y `odss.core.elements`.
+"""
 
 from dataclasses import dataclass
 

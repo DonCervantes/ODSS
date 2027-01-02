@@ -3,6 +3,20 @@
 El tiempo interno del simulador son segundos TT desde J2000.0
 (JD 2451545.0 TT). Las fechas julianas se manejan en dos partes para no perder
 precisión.
+
+Notes
+-----
+``TT = TAI + 32,184 s``, y TAI es UTC más los segundos intercalares.
+
+Supuestos:
+
+- TT es el tiempo de la dinámica: se omiten los efectos relativistas;
+- las fechas son de 1972 en adelante, cuando UTC ya usa segundos intercalares enteros.
+
+References
+----------
+- IERS Conventions (2010), nota técnica 36, capítulo 10.
+- Meeus (1998), *Astronomical Algorithms*, ecuación 12.4: tiempo sidéreo.
 """
 
 import math

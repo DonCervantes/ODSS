@@ -1,4 +1,21 @@
-"""Arrastre atmosférico."""
+"""Arrastre atmosférico.
+
+Notes
+-----
+``a = -½ ρ (C_D A / m) |v_r| v_r``, con la velocidad respecto al aire
+``v_r = v - ω × r``.
+
+Supuestos:
+
+- el área, la masa y el coeficiente son constantes (decisión D-12): no dependen de la
+  actitud;
+- la atmósfera gira con la Tierra, sin viento propio;
+- no hay sustentación.
+
+References
+----------
+Montenbruck y Gill (2000), *Satellite Orbits*, capítulo 3.
+"""
 
 import math
 from collections.abc import Callable

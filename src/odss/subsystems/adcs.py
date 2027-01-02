@@ -1,4 +1,23 @@
-"""Determinación y control de actitud."""
+"""Determinación y control de actitud.
+
+Notes
+-----
+Control B-dot: ``m = -k dB/dt``, con el campo en ejes del cuerpo.
+
+Supuestos:
+
+- el magnetómetro es ideal: no tiene ruido ni mide el campo del actuador;
+- el actuador alcanza al instante el momento solicitado y lo mantiene durante el
+  intervalo;
+- la actitud no se estima: los modelos usan la que calcula la simulación.
+
+References
+----------
+- Stickler y Alfriend (1976), *Elementary Magnetic Attitude Control System*, Journal of
+  Spacecraft and Rockets 13(5), 282-287.
+- Markley y Crassidis (2014), *Fundamentals of Spacecraft Attitude Determination
+  and Control*, capítulo 7.
+"""
 
 import math
 from dataclasses import dataclass, field
@@ -74,8 +93,6 @@ class BdotController:
 
     Notes
     -----
-    Supone un magnetómetro ideal, que no mide el campo del propio actuador.
-
     La derivada y el momento, juntos, van un intervalo por detrás del giro. Si el
     satélite gira más de 90 grados por intervalo, el control lo acelera en lugar de
     frenarlo.

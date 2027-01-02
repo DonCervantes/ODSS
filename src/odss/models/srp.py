@@ -1,4 +1,22 @@
-"""Presión de radiación solar y sombra de la Tierra."""
+"""Presión de radiación solar y sombra de la Tierra.
+
+Notes
+-----
+``a = f P (1 ua / d)² C_R (A / m) u``, con ``u`` del Sol al satélite y la fracción
+iluminada ``f`` del intervalo.
+
+Supuestos:
+
+- el área, la masa y el coeficiente son constantes (decisión D-12), y la fuerza apunta
+  en dirección contraria al Sol;
+- la sombra es un cilindro con el radio ecuatorial: no tiene penumbra ni considera el
+  achatamiento de la Tierra;
+- se omite la luz que refleja y emite la Tierra.
+
+References
+----------
+Montenbruck y Gill (2000), *Satellite Orbits*, capítulo 3.
+"""
 
 import math
 from dataclasses import dataclass

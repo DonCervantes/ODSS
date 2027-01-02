@@ -3,6 +3,22 @@
 Los dos integradores comparten la misma interfaz, así que se pueden intercambiar
 en la configuración. RK4 es predecible y sirve para pruebas; DOP853 ajusta su
 paso y es el integrador de las simulaciones.
+
+Notes
+-----
+RK4 avanza con ``y + h/6 (k1 + 2 k2 + 2 k3 + k4)``. DOP853 combina 12 evaluaciones por
+paso y estima su error para elegir el siguiente.
+
+Supuestos:
+
+- la derivada no tiene saltos dentro de un intervalo: los comandos, los modos y la
+  sombra solo cambian entre intervalos.
+
+References
+----------
+- Hairer, Nørsett y Wanner (1993), *Solving Ordinary Differential Equations I*,
+  capítulo II.
+- Virtanen et al. (2020), *SciPy 1.0*, doi:10.1038/s41592-019-0686-2.
 """
 
 import math
@@ -103,10 +119,6 @@ class DOP853:
         demasiado grande se rechaza y se reduce, así que no afecta la precisión.
         Conviene fijarlo al intervalo de control: sin él, cada intervalo gasta
         evaluaciones en buscar un paso inicial. Por defecto lo estima SciPy.
-
-    References
-    ----------
-    Hairer, Nørsett y Wanner (1993), *Solving Ordinary Differential Equations I*.
     """
 
     rtol: float

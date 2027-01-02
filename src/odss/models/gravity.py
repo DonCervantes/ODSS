@@ -2,6 +2,23 @@
 
 Las fuerzas se evalúan miles de veces por órbita. Operan componente a componente
 porque con vectores de tres elementos es varias veces más rápido que NumPy.
+
+Notes
+-----
+Término central: ``a = -μ r / r³``. J2, con el polo ``k`` y ``z = r · k``:
+``a = -(3/2) J2 μ R² / r⁵ [(1 - 5 z²/r²) r + 2 z k]``.
+
+Supuestos:
+
+- la Tierra es simétrica alrededor de su polo. `odss.models.geopotential` añade los
+  demás términos;
+- la masa del satélite es despreciable;
+- la gravedad es la de Newton: se omite el efecto relativista, de unos 2e-8 m/s² en
+  órbita baja.
+
+References
+----------
+Montenbruck y Gill (2000), *Satellite Orbits*, capítulos 2 y 3.
 """
 
 import math

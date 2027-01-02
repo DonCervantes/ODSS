@@ -1,4 +1,23 @@
-"""Atmósfera exponencial por capas."""
+"""Atmósfera exponencial por capas.
+
+Notes
+-----
+En cada capa, ``ρ = ρ0 exp(-(h - h0) / H)``, con la altitud ``h`` sobre el elipsoide
+WGS84.
+
+Supuestos:
+
+- la densidad solo depende de la altitud, y no de la actividad solar, la hora ni la
+  estación;
+- la altura de escala ``H`` es constante en cada capa.
+
+References
+----------
+- Vallado (2013), *Fundamentals of Astrodynamics and Applications*, tabla 8-4: valores
+  de las capas.
+- Bowring (1976), *Transformation from Spatial to Geographical Coordinates*, Survey
+  Review 23(181), 323-327: altitud geodésica.
+"""
 
 import math
 from bisect import bisect_right

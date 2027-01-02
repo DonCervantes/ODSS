@@ -1,4 +1,22 @@
-"""Energía: generación solar, batería y consumos."""
+"""Energía: generación solar, batería y consumos.
+
+Notes
+-----
+La energía generada en un intervalo es ``f Δt (P1 + P2) / 2``, con la potencia sin
+sombra en sus extremos y la fracción iluminada ``f``. Alimenta primero las cargas, y
+solo la diferencia pasa por la batería de `odss.models.power`.
+
+Supuestos:
+
+- la potencia cambia de forma casi lineal en cada intervalo;
+- cada modo tiene un consumo constante. El del actuador magnético no se calcula aparte;
+- la energía de los paneles llega a las cargas sin más pérdidas que las de su
+  eficiencia.
+
+References
+----------
+Las de `odss.models.power`.
+"""
 
 import math
 from collections.abc import Sequence

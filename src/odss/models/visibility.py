@@ -1,4 +1,21 @@
-"""Visibilidad del satélite desde estaciones terrenas."""
+"""Visibilidad del satélite desde estaciones terrenas.
+
+Notes
+-----
+La elevación ``E`` cumple ``sen E = u · n``, donde ``u`` apunta de la estación al
+satélite y ``n`` es la vertical del elipsoide WGS84.
+
+Supuestos:
+
+- la señal viaja en línea recta y al instante: se omiten la refracción y el tiempo que
+  tarda la luz;
+- no hay montañas ni edificios: la elevación mínima es igual en todas las direcciones.
+
+References
+----------
+- Vallado (2013), *Fundamentals of Astrodynamics and Applications*, capítulo 4.
+- Wertz y Larson (1999), *Space Mission Analysis and Design*, sección 5.3.
+"""
 
 import math
 from collections.abc import Callable

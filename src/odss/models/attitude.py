@@ -1,4 +1,21 @@
-"""Dinámica de actitud de un cuerpo rígido, integrada junto con la órbita."""
+"""Dinámica de actitud de un cuerpo rígido, integrada junto con la órbita.
+
+Notes
+-----
+Cinemática: ``dq/dt = ½ Ω(ω) q``. Dinámica: ``J dω/dt = τ - ω × (J ω)``.
+
+Supuestos:
+
+- el satélite es rígido, con inercia constante y sin ruedas de reacción;
+- el único par es el del actuador magnético. Se omiten el gradiente de gravedad, el
+  arrastre, la presión solar y el momento magnético residual;
+- la actitud no cambia la órbita, porque las fuerzas usan áreas constantes.
+
+References
+----------
+Markley y Crassidis (2014), *Fundamentals of Spacecraft Attitude Determination
+and Control*, capítulo 3.
+"""
 
 import math
 from collections.abc import Iterable
