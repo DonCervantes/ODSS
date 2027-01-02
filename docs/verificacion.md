@@ -8,7 +8,8 @@ En resumen:
 
 - **Cumplen todos los casos que tienen límite.** ODSS se comparó con Orekit, SGP4, GMAT y Basilisk, y con soluciones analíticas.
 - **No se ha comparado con datos de un satélite real.** Las referencias son otros programas, casi siempre con las mismas hipótesis físicas. Muestran que los modelos están bien programados, no cuánto se acercan a la realidad.
-- **Faltan un análisis de sensibilidad y una revisión independiente.**
+- **Falta una revisión independiente.**
+- **Los resultados dependen de datos supuestos.** El [análisis de sensibilidad](validacion/sensibilidad.md) muestra cuáles importan más.
 
 ## 1. Uso previsto
 
@@ -110,21 +111,30 @@ Las comparaciones cubren estas condiciones. Fuera de ellas ODSS puede funcionar,
 
 ## 7. Incertidumbre y sensibilidad
 
-ODSS no calcula la incertidumbre de sus resultados. Por ahora solo se conocen sus fuentes, con una estimación cualitativa:
+ODSS no calcula la incertidumbre de sus resultados. El [análisis de sensibilidad](validacion/sensibilidad.md) mide cuánto cambian al variar 20 datos de la misión de 400 km, uno cada vez. Casi todos los intervalos son supuestos, así que indica qué datos conviene conocer mejor, no cuánto se equivoca el simulador.
 
-| Fuente | Resultado al que afecta | Importancia estimada |
+- **Temperatura:** la absortividad exterior es el dato que más influye. Entre 0,60 y 0,80, la temperatura mínima de la batería cambia 12 °C. En todos los casos menos con 0,80, la batería baja de 0 °C, el límite para cargarla.
+- **Energía:** lo que más influye es el consumo y la eficiencia de los paneles. En todos los casos sobran al menos 2,2 Wh por órbita.
+- **Enlace:** lo que más influye es la estación (G/T) y la antena del satélite. Cada dato por separado deja al menos 5,3 dB de margen. Si todos fueran desfavorables a la vez, faltarían unos 9 dB.
+- **Órbita:** la pérdida de altitud es proporcional al arrastre: de 0,1 a 1 km por día.
+
+Esta es la importancia de cada fuente de incertidumbre:
+
+| Fuente | Resultado al que afecta | Importancia |
 | --- | --- | --- |
 | Densidad de la atmósfera | Altitud y posición después de varios días | Alta |
-| Propiedades térmicas: absortividad, emisividad y conductancias | Temperaturas | Alta: los valores son supuestos |
-| Área, eficiencia y orientación de los paneles | Energía generada | Alta: los valores son típicos |
-| Ruido y ganancia de la estación, y otras pérdidas | Margen del enlace | Alta: los valores son supuestos |
+| Absortividad exterior | Temperaturas | Alta: 12 °C en la batería |
+| Emisividad y conductancias | Temperaturas | Media: de 4 a 6 °C en la batería |
+| Consumo y eficiencia de los paneles | Energía sobrante | Alta: 1,5 Wh por órbita cada uno, sobre 3 Wh |
+| Nodo de la órbita, que depende del lanzamiento | Energía y temperaturas | Media: 1 Wh por órbita y 4 °C en la batería |
+| Estación y antena del satélite | Margen del enlace | Alta: 9 y 7 dB |
 | Campo magnético dipolar | Tiempo de frenado | Media |
-| Albedo e infrarrojo de la Tierra | Temperaturas | Media |
+| Albedo e infrarrojo de la Tierra | Temperaturas | Media: 2 y 4 °C en la batería |
 | Forma de la sombra | Energía y temperaturas | Baja: alrededor de 0,5 % del tiempo al Sol |
 | Posición del Sol y la Luna | Órbita | Muy baja: menos de 10 km frente a JPL DE441 |
 | Integración numérica | Todos | Muy baja: menos de 1 cm en 24 h frente a Orekit |
 
-No hay un análisis de sensibilidad. Los [escenarios de referencia](validacion/orbitas.md) muestran el efecto de cambiar la órbita, pero no el de cada parámetro del satélite.
+Falta medir varios cambios a la vez y repetir el análisis en otras órbitas. El campo magnético, la sombra y la integración no están en el análisis: su importancia sale de las comparaciones de las secciones 2 y 4.
 
 ## 8. Evaluación de credibilidad
 
@@ -146,8 +156,8 @@ La norma valora cada factor de 0 a 4. El nivel 0 significa que no hay evidencia 
 | --- | --- | --- | --- |
 | Adecuación del uso | 1 | 1 | Es el uso previsto, y es la primera vez que se aplica. |
 | Procedencia de las entradas | 1 | 2 | Los valores del satélite son típicos o supuestos, no de uno concreto. |
-| Incertidumbre | 1 | 2 | Las fuentes están identificadas de forma cualitativa (sección 7). |
-| Robustez | 0 | 2 | No hay un análisis de sensibilidad. |
+| Incertidumbre | 1 | 2 | Las fuentes están identificadas (sección 7), pero casi todos los intervalos son supuestos y no se combinan. |
+| Robustez | 2 | 2 | Se conoce el efecto de 20 datos por separado, en una órbita. Falta combinarlos. |
 | Revisión técnica del uso | 0 | 1 | Sin revisión. |
 | Gestión del uso | 1 | 1 | Cada archivo de resultados guarda el escenario y las versiones usadas. |
 
@@ -169,7 +179,7 @@ La norma valora cada factor de 0 a 4. El nivel 0 significa que no hay evidencia 
 
 **Trabajo que aumentaría la credibilidad**
 
-- [ ] Análisis de sensibilidad de las misiones de ejemplo. Subiría la robustez de los resultados.
+- [ ] Variar varios datos a la vez, con intervalos justificados. Subiría la incertidumbre y la robustez de los resultados.
 - [ ] Comparación con datos de un satélite real, como órbitas precisas publicadas. Es la única forma de validar frente a la realidad.
 - [ ] Datos de un satélite concreto en lugar de valores típicos.
 
@@ -192,9 +202,9 @@ NASA-STD-7009B tiene 43 requisitos, numerados M&S. Aquí se indica dónde está 
 | 47, 25 | Guía de uso y preparación de las simulaciones | README, cuaderno y escenarios comentados | Cubierto |
 | 15, 16 | Verificación y su dominio | Secciones 3 a 6 | Cubierto |
 | 17, 18 | Validación y su dominio | Secciones 4 y 6 | Parcial: sin datos reales |
-| 19, 21, 28, 29, 33, 34 | Incertidumbre | Sección 7 | Parcial: cualitativa |
+| 19, 21, 28, 29, 33, 34 | Incertidumbre | Sección 7 | Parcial: sin una estimación estadística |
 | 26, 27 | Uso fuera del dominio y mensajes de error | Sección 6; los escenarios no válidos se rechazan con una explicación | Parcial: no avisa al salir del dominio |
-| 30 | Sensibilidad | — | Pendiente |
+| 30 | Sensibilidad | Sección 7 y [reporte](validacion/sensibilidad.md) | Cubierto |
 | 48, 50 | Evaluación de la capacidad | Sección 8 | Propuesto |
 | 31, 35 | Evaluación de los resultados | Sección 8 | Propuesto |
 | 32 | Avisos al presentar resultados | Resumen, sección 2 y reportes | Cubierto |

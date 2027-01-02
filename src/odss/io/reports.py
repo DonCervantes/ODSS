@@ -13,6 +13,7 @@ from typing import Any
 
 import matplotlib as mpl
 import numpy as np
+from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from numpy.typing import NDArray
 
@@ -77,6 +78,27 @@ class Chart:
 
 
 @dataclass(frozen=True, slots=True)
+class RangeChart:
+    """Gráfica de barras horizontales: el intervalo de un resultado en cada fila.
+
+    Attributes
+    ----------
+    name, title, x_label
+        Como en `Chart`.
+    nominal
+        Valor de la línea vertical de referencia.
+    rows
+        Nombre, mínimo y máximo de cada barra, de arriba abajo.
+    """
+
+    name: str
+    title: str
+    x_label: str
+    nominal: float
+    rows: Sequence[tuple[str, float, float]]
+
+
+@dataclass(frozen=True, slots=True)
 class Criterion:
     """Criterio de aceptación: el valor medido debe ser menor que el límite.
 
@@ -137,7 +159,7 @@ class Report:
     assumptions: Sequence[str]
     configuration: dict[str, str]
     metrics: Table
-    charts: Sequence[Chart]
+    charts: Sequence[Chart | RangeChart]
     details: Sequence[tuple[str, Table]] = ()
 
     @property
@@ -218,66 +240,90 @@ def _table(table: Table) -> str:
     return "\n".join(f"| {' | '.join(row)} |" for row in rows)
 
 
-def _draw(chart: Chart, path: Path) -> None:
-    if not 1 <= len(chart.series) <= len(COLORS):
-        raise ValueError(f"Una gráfica admite de 1 a {len(COLORS)} series")
+def _draw(chart: Chart | RangeChart, path: Path) -> None:
     # Sin fecha y con identificadores fijos, el archivo no cambia si no cambian los
     # datos.
     style: Any = {"svg.hashsalt": "odss", "font.size": 10, "text.color": _TEXT}
     with mpl.rc_context(style):
-        figure = Figure(figsize=(8.0, 4.2), layout="constrained")
+        figure = Figure(layout="constrained")
         axes = figure.add_subplot()
-        for name, value in chart.limits:
-            axes.axhline(value, color=_MUTED, linewidth=1.5, linestyle=(0, (6, 4)))
-            # En el margen derecho, para que ninguna serie cruce el texto.
-            axes.annotate(
-                f"{name}\n{format_number(value)}",
-                (1.0, value),
-                xycoords=("axes fraction", "data"),
-                xytext=(6, 0),
-                textcoords="offset points",
-                va="center",
-                color=_MUTED,
-            )
-        for color, series in zip(COLORS, chart.series, strict=False):
-            # El eje logarítmico no admite el error nulo del instante inicial.
-            visible = series.y > (0.0 if chart.log else -math.inf)
-            axes.plot(
-                series.x[visible],
-                series.y[visible],
-                color=color,
-                label=series.label,
-                linewidth=0 if series.points else 2,
-                marker="o" if series.points else "",
-                markersize=7,
-                markeredgecolor="white",
-                solid_capstyle="round",
-            )
-        if chart.log:
-            axes.set_yscale("log")
-        elif chart.from_zero:
-            # Si los datos casi no varían, el margen automático corta la línea.
-            top = max(axes.get_ylim()[1], 1.05 * axes.dataLim.y1)
-            axes.set_ylim(0.0, top)
-        several = len(chart.series) > 1
-        # Deja sitio a la leyenda, que va entre el título y los ejes.
-        axes.set_title(chart.title, loc="left", fontsize=11, pad=30 if several else 10)
+        if isinstance(chart, Chart):
+            figure.set_size_inches(8.0, 4.2)
+            _draw_series(chart, axes)
+        else:
+            figure.set_size_inches(8.0, 1.2 + 0.36 * len(chart.rows))
+            _draw_ranges(chart, axes)
         axes.set_xlabel(chart.x_label, color=_MUTED)
-        axes.set_ylabel(chart.y_label, color=_MUTED)
-        axes.margins(x=0.02)
-        axes.grid(color=_GRID, linewidth=1)
         axes.set_axisbelow(True)
         axes.tick_params(colors=_MUTED, which="both", length=0)
         axes.spines[:].set_visible(False)
-        if several:
-            axes.legend(
-                loc="lower left",
-                bbox_to_anchor=(-0.01, 1.0),
-                ncols=len(chart.series),
-                frameon=False,
-            )
         figure.savefig(path, format="svg", metadata={"Date": None})
     # Matplotlib deja espacios al final de algunas líneas y usa el salto del sistema.
     lines = path.read_text(encoding="utf-8").splitlines()
     text = "\n".join(line.rstrip() for line in lines) + "\n"
     path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def _draw_ranges(chart: RangeChart, axes: Axes) -> None:
+    labels, low, high = zip(*chart.rows, strict=True)
+    rows = range(len(labels))
+    widths = np.subtract(high, low)
+    axes.barh(rows, widths, left=low, height=0.55, color=COLORS[0])
+    axes.axvline(chart.nominal, color=_TEXT, linewidth=1.5)
+    axes.set_yticks(rows, labels)
+    axes.invert_yaxis()
+    axes.set_title(chart.title, loc="left", fontsize=11, pad=10)
+    # Sin esto, la barra más larga queda pegada al borde.
+    axes.use_sticky_edges = False
+    axes.margins(x=0.04)
+    axes.grid(axis="x", color=_GRID, linewidth=1)
+
+
+def _draw_series(chart: Chart, axes: Axes) -> None:
+    if not 1 <= len(chart.series) <= len(COLORS):
+        raise ValueError(f"Una gráfica admite de 1 a {len(COLORS)} series")
+    for name, value in chart.limits:
+        axes.axhline(value, color=_MUTED, linewidth=1.5, linestyle=(0, (6, 4)))
+        # En el margen derecho, para que ninguna serie cruce el texto.
+        axes.annotate(
+            f"{name}\n{format_number(value)}",
+            (1.0, value),
+            xycoords=("axes fraction", "data"),
+            xytext=(6, 0),
+            textcoords="offset points",
+            va="center",
+            color=_MUTED,
+        )
+    for color, series in zip(COLORS, chart.series, strict=False):
+        # El eje logarítmico no admite el error nulo del instante inicial.
+        visible = series.y > (0.0 if chart.log else -math.inf)
+        axes.plot(
+            series.x[visible],
+            series.y[visible],
+            color=color,
+            label=series.label,
+            linewidth=0 if series.points else 2,
+            marker="o" if series.points else "",
+            markersize=7,
+            markeredgecolor="white",
+            solid_capstyle="round",
+        )
+    if chart.log:
+        axes.set_yscale("log")
+    elif chart.from_zero:
+        # Si los datos casi no varían, el margen automático corta la línea.
+        top = max(axes.get_ylim()[1], 1.05 * axes.dataLim.y1)
+        axes.set_ylim(0.0, top)
+    several = len(chart.series) > 1
+    # Deja sitio a la leyenda, que va entre el título y los ejes.
+    axes.set_title(chart.title, loc="left", fontsize=11, pad=30 if several else 10)
+    axes.set_ylabel(chart.y_label, color=_MUTED)
+    axes.margins(x=0.02)
+    axes.grid(color=_GRID, linewidth=1)
+    if several:
+        axes.legend(
+            loc="lower left",
+            bbox_to_anchor=(-0.01, 1.0),
+            ncols=len(chart.series),
+            frameon=False,
+        )

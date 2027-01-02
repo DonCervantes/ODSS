@@ -24,6 +24,7 @@ from odss.io.thermal_report import thermal_report
 from odss.validation.attitude import attitude_report, compare_attitude
 from odss.validation.events import compare_events, events_report
 from odss.validation.orbit import compare_nodes, node_report
+from odss.validation.sensitivity import analyze, sensitivity_report
 
 ROOT = Path(__file__).parents[1]
 
@@ -110,6 +111,12 @@ def orbits() -> Report:
     )
 
 
+def sensitivity() -> Report:
+    """Variar los datos supuestos de la misión de 400 km. Tarda unos tres minutos."""
+    path = ROOT / "escenarios/mision_400km.toml"
+    return sensitivity_report(path, analyze(path))
+
+
 def compare_orbit(name: str, results: Results) -> dict[str, str]:
     """Calcular las magnitudes de una órbita de referencia."""
     scenario = load_scenario(ROOT / f"escenarios/{name}.toml")
@@ -169,6 +176,7 @@ REPORTS = {
     "temperatura": temperature,
     "enlace": link,
     "orbitas": orbits,
+    "sensibilidad": sensitivity,
 }
 
 
