@@ -28,6 +28,7 @@ from odss.core.messages import (
 from odss.core.time import tt_from_utc
 from odss.models.atmosphere import ExponentialAtmosphere, Layer
 from odss.models.drag import Drag
+from odss.models.geopotential import Geopotential
 from odss.models.link import Link, Transmitter
 from odss.models.orbit import OrbitDynamics
 from odss.models.power import Battery
@@ -180,12 +181,22 @@ def test_heaviest_satellite_is_less_affected_by_drag(tmp_path: Path) -> None:
     np.testing.assert_allclose(heavy, light * 4 / 6, atol=1e-4)
 
 
+def test_gravity_degree(tmp_path: Path) -> None:
+    def dynamics(degree: int) -> OrbitDynamics:
+        text = f"{MINIMAL}[fuerzas]\ngrado_gravedad = {degree}"
+        return load_scenario(write(tmp_path, text)).dynamics
+
+    assert dynamics(2) == OrbitDynamics()
+    assert dynamics(8) == OrbitDynamics(geopotential=Geopotential(8))
+
+
 def test_each_force_is_selected_separately(tmp_path: Path) -> None:
     def dynamics(forces: str) -> OrbitDynamics:
         text = f"{MINIMAL}[fuerzas]\nj2 = false\n{forces}\n[satelite]\n{SATELLITE}"
         return load_scenario(write(tmp_path, text)).dynamics
 
     none = OrbitDynamics(j2=False)
+    assert dynamics("grado_gravedad = 2") == none
     assert dynamics("") == none
     assert dynamics("arrastre = true") == dataclasses.replace(
         none, drag=Drag(4.0, 0.03, 2.2)
@@ -570,6 +581,16 @@ def test_every_required_field_is_reported_when_missing(
         ("= 97.4", "= 97.4\n[integrado]", "quisiste decir integrador"),
         ("= 97.4", "= 97.4\n[propulsion]", "propulsion no es un campo conocido$"),
         ("= 97.4", "= 97.4\n[fuerzas]\nj2 = 1", "j2 debe ser true o false"),
+        (
+            "= 97.4",
+            "= 97.4\n[fuerzas]\ngrado_gravedad = 21",
+            "grado_gravedad = 21 debe ser menor o igual a 20",
+        ),
+        (
+            "= 97.4",
+            "= 97.4\n[fuerzas]\nj2 = false\ngrado_gravedad = 3",
+            "necesita j2 = true",
+        ),
         ("= 97.4", '= 97.4\n[integrador]\ntipo = "euler"', "uno de: dop853, rk4"),
         ("= 97.4", "= 97.4\n[integrador]\ntipo = 4", "texto entre comillas"),
         ("= 97.4", '= 97.4\n[integrador]\ntipo = "rk4"', "Falta integrador.paso_s"),

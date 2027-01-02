@@ -9,7 +9,7 @@ comerciales (CC BY-NC 4.0). Hay que guardar estos cuatro archivos en una carpeta
 - https://ephemerides.planet-labs.com/operational_status_v1.txt
 
 El último se actualiza: con otra versión pueden cambiar los satélites comparados.
-Después, desde la raíz (tarda unos tres minutos):
+Después, desde la raíz (tarda unos cinco minutos):
 
     uv run python tools/compare_real_orbits.py <carpeta>
 """
@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 from odss.io.reports import write_report
+from odss.models.geopotential import MAX_DEGREE
 from odss.validation.real_orbits import (
     compare_all,
     drag_effect,
@@ -43,8 +44,10 @@ def main() -> None:
         )
     ]
     doves = select(read_planet(*planet))
-    comparisons = compare_all([*select(read_spire(spire)), *doves])
-    report = real_orbit_report(comparisons, drag_effect(doves), files)
+    orbits = [*select(read_spire(spire)), *doves]
+    simple = compare_all(orbits)
+    full = compare_all(orbits, degree=MAX_DEGREE)
+    report = real_orbit_report(simple, full, drag_effect(doves), files)
     write_report(report, REPORT)
     for criterion in report.criteria:
         print(criterion.description, criterion.measured, criterion.passed)

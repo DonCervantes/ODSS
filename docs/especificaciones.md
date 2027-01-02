@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-2.10: gravedad terrestre hasta grado 20 con coeficientes EGM96, opcional. Por defecto se usa solo J2. El reporte de VAL-ORB-05 compara los dos modelos.
 - T-7.9: [comparación con 69 CubeSats reales](validacion/reales.md) de Spire y Planet (VAL-ORB-05). Los datos no están en el repositorio, por su licencia.
 - T-7.8: [análisis de sensibilidad](validacion/sensibilidad.md) de la misión de 400 km a 20 datos, casi todos supuestos.
 - T-7.7: [documento de verificación y validación](verificacion.md), con la estructura de NASA-STD-7009B. Falta la revisión del asesor (D-08).
@@ -122,7 +123,7 @@ El aporte de la tesis no es el cálculo de órbitas, que ya existe en varias her
 
 ### 2.1 Incluido
 
-- Propagación orbital numérica en órbita baja (LEO), con gravedad terrestre (J2 y armónicos zonales), arrastre atmosférico, presión de radiación solar y tercer cuerpo (Sol y Luna).
+- Propagación orbital numérica en órbita baja (LEO), con gravedad terrestre (J2 y, si se pide, todos los términos hasta grado 20), arrastre atmosférico, presión de radiación solar y tercer cuerpo (Sol y Luna).
 - Dinámica de actitud de cuerpo rígido, con torquers magnéticos y modelo de campo magnético.
 - Subsistema de energía: generación solar, almacenamiento en batería y consumo.
 - Subsistema térmico: modelo de nodos concentrados (lumped capacitance) con radiación e insolación.
@@ -250,7 +251,8 @@ src/odss/
 │   ├── bus.py         # Bus de mensajes tipado
 │   └── scheduler.py   # Bucle de simulación y eventos
 ├── models/
-│   ├── gravity.py     # Gravedad central, J2 (y J3, J4 opcionales)
+│   ├── gravity.py     # Gravedad central y J2
+│   ├── geopotential.py # Otros términos de la gravedad terrestre
 │   ├── orbit.py       # Dinámica orbital para el planificador
 │   ├── attitude.py    # Dinámica de actitud, junto con la órbita
 │   ├── atmosphere.py  # Densidad atmosférica
@@ -367,6 +369,7 @@ Se recomienda que el satélite gire como máximo 5° por paso. DOP853 ajusta el 
 | $\mu_\oplus$ | $3.986004418 \times 10^{14}$ m³/s² | WGS84 |
 | $R_\oplus$ (ecuatorial) | $6\,378\,137$ m | WGS84 |
 | $J_2$ | $1.08262617385 \times 10^{-3}$ | EGM2008, sin marea |
+| Otros términos de la gravedad | `egm96_20.txt`, hasta grado 20 | EGM96, sin marea |
 | $\mu_\odot$ | $1.3271244004 \times 10^{20}$ m³/s² | JPL DE440 |
 | $\mu_L$ (Luna) | $4.9028001185 \times 10^{12}$ m³/s² | JPL DE440 |
 | $f$ (achatamiento) | $1/298.257223563$ | WGS84 |
@@ -596,7 +599,7 @@ $$
 Ecuación de movimiento general:
 
 $$
-\ddot{\mathbf{r}} = -\frac{\mu}{r^3}\mathbf{r} + \mathbf{a}_{J_2} + \mathbf{a}_{drag} + \mathbf{a}_{SRP} + \mathbf{a}_{3B}
+\ddot{\mathbf{r}} = -\frac{\mu}{r^3}\mathbf{r} + \mathbf{a}_{J_2} + \mathbf{a}_{nm} + \mathbf{a}_{drag} + \mathbf{a}_{SRP} + \mathbf{a}_{3B}
 $$
 
 **Perturbación J2**, con componentes en ejes alineados con el polo terrestre de la fecha:
@@ -609,6 +612,14 @@ y\left(1 - \dfrac{5z^2}{r^2}\right) \\[0.8em]
 z\left(3 - \dfrac{5z^2}{r^2}\right)
 \end{pmatrix}
 $$
+
+**Otros términos de la gravedad terrestre** (opcionales), con $\mathbf{a}_{nm} = \nabla U$ en ITRF:
+
+$$
+U = \frac{\mu}{r}\sum_{n=2}^{N}\sum_{m=0}^{n}\left(\frac{R}{r}\right)^n \bar{P}_{nm}\left(\frac{z}{r}\right)\left(\bar{C}_{nm}\cos m\lambda + \bar{S}_{nm}\sin m\lambda\right)
+$$
+
+El término $n = 2$, $m = 0$ se omite porque es J2. $\lambda$ es la longitud, y $\bar{P}_{nm}$, $\bar{C}_{nm}$ y $\bar{S}_{nm}$ tienen normalización completa. $\mu$ y $R$ son los de EGM96. Dentro de cada intervalo, la Tierra gira alrededor del eje Z de ITRF. Se omiten las mareas.
 
 **Arrastre atmosférico**, con densidad exponencial local:
 
@@ -1049,6 +1060,12 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 - Criterios de aceptación: VAL-ORB-01 con una diferencia menor a 5 cm en 24 horas, usando la misma efeméride y la misma capa de densidad que Orekit.
 - Dependencias: T-2.2, T-2.5, T-2.7, T-2.8, T-1.5.
 
+**T-2.10 Gravedad terrestre de grado superior**
+
+- Descripción: términos hasta grado y orden 20, con `grado_gravedad` en el escenario. Por defecto, solo J2.
+- Criterios de aceptación: diferencia menor a 5 cm en 24 horas frente a Orekit con los mismos coeficientes, y aceleración igual al gradiente numérico del potencial.
+- Dependencias: T-2.2, T-1.3.
+
 ### Épica E3. Actitud y control (Semestre 2)
 
 **T-3.1 Cinemática de cuaterniones**
@@ -1320,6 +1337,7 @@ Estas referencias deben verificarse (editorial, edición, año y DOI) antes de c
 - Kenneally, P. W., Piggott, S., & Schaub, H. (2018). Basilisk: A flexible, scalable and modular astrodynamics simulation framework. *ICATT 2018*.
 - Vallado, D. A., Crawford, P., Hujsak, R., & Kelso, T. S. (2006). Revisiting Spacetrack Report #3. *AIAA 2006-6753*.
 - Pavlis, N. K., et al. (2012). The development and evaluation of the Earth Gravitational Model 2008 (EGM2008). *Journal of Geophysical Research*.
+- Lemoine, F. G., et al. (1998). *The Development of the Joint NASA GSFC and the National Imagery and Mapping Agency (NIMA) Geopotential Model EGM96*. NASA/TP-1998-206861. Coeficientes tomados de GMAT.
 - IAGA (2024). *International Geomagnetic Reference Field: 14th generation*. Coeficientes publicados por NOAA NCEI.
 - Alken, P., et al. (2021). International Geomagnetic Reference Field: the thirteenth generation. *Earth, Planets and Space*.
 - Stephens, G. L., et al. (2012). An update on Earth's energy balance in light of the latest global observations. *Nature Geoscience*, 5.

@@ -27,6 +27,7 @@ from odss.core.time import tt_from_utc
 from odss.models.atmosphere import ExponentialAtmosphere, Layer
 from odss.models.attitude import RigidBody, SpacecraftDynamics
 from odss.models.drag import Drag
+from odss.models.geopotential import MAX_DEGREE, Geopotential
 from odss.models.link import Link, Transmitter
 from odss.models.orbit import OrbitDynamics
 from odss.models.power import Battery, SolarPanel
@@ -402,6 +403,9 @@ def _parse_dynamics(
 ) -> tuple[OrbitDynamics, RigidBody | None]:
     forces = root.table("fuerzas", optional=True)
     j2 = forces.boolean("j2", default=True)
+    degree = forces.integer("grado_gravedad", low=2, high=MAX_DEGREE, default=2)
+    if degree > 2 and not j2:
+        raise ScenarioError("fuerzas.grado_gravedad mayor que 2 necesita j2 = true")
     drag = forces.boolean("arrastre", default=False)
     pressure = forces.boolean("presion_solar", default=False)
     sun = forces.boolean("gravedad_sol", default=False)
@@ -430,6 +434,7 @@ def _parse_dynamics(
     atmosphere = _parse_atmosphere(root)
     dynamics = OrbitDynamics(
         j2=j2,
+        geopotential=Geopotential(degree) if degree > 2 else None,
         drag=Drag(mass, drag_area, drag_coefficient, atmosphere) if drag else None,
         solar_pressure=(
             SolarPressure(mass, solar_area, solar_coefficient) if pressure else None
@@ -763,13 +768,24 @@ class _Table:
                 raise ScenarioError(f"{self._path(key)} = {value} debe ser {text}")
         return float(value)
 
-    def integer(self, key: str, *, low: int, default: int | None = None) -> int:
+    def integer(
+        self,
+        key: str,
+        *,
+        low: int,
+        high: int | None = None,
+        default: int | None = None,
+    ) -> int:
         value = self._get(key, default)
         if isinstance(value, bool) or not isinstance(value, int):
             raise ScenarioError(f"{self._path(key)} debe ser un número entero")
         if value < low:
             raise ScenarioError(
                 f"{self._path(key)} = {value} debe ser mayor o igual a {low}"
+            )
+        if high is not None and value > high:
+            raise ScenarioError(
+                f"{self._path(key)} = {value} debe ser menor o igual a {high}"
             )
         return value
 

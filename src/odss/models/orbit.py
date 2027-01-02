@@ -15,6 +15,7 @@ from odss.core.messages import Message, OrbitState
 from odss.core.scheduler import MessageTypes
 from odss.models.drag import Drag
 from odss.models.ephemeris import moon_state, sun_state
+from odss.models.geopotential import Geopotential
 from odss.models.gravity import central_gravity, j2_gravity
 from odss.models.srp import SolarPressure, sunlit_fraction
 from odss.models.third_body import third_body_gravity
@@ -35,6 +36,8 @@ class OrbitDynamics:
     ----------
     j2
         Activa la perturbación J2.
+    geopotential
+        Otros términos de la gravedad terrestre, o ``None`` para omitirlos.
     drag
         Arrastre atmosférico, o ``None`` para omitirlo.
     solar_pressure
@@ -58,6 +61,7 @@ class OrbitDynamics:
     """
 
     j2: bool = True
+    geopotential: Geopotential | None = None
     drag: Drag | None = None
     solar_pressure: SolarPressure | None = None
     sun_gravity: bool = False
@@ -83,10 +87,11 @@ class OrbitDynamics:
         orbit = bus.latest(OrbitState)
         t0 = orbit.t
         zero = np.zeros(3)
-        pole = zero
+        rotation = np.zeros((3, 3))
         sun0 = sun_velocity = moon0 = moon_velocity = zero
         if self._needs_pole:
-            pole = gcrf_to_itrf_matrix(t0, self.eop.at(t0))[2]
+            rotation = gcrf_to_itrf_matrix(t0, self.eop.at(t0))
+        pole = rotation[2]
         needs_sun = self.sun_gravity or self.solar_pressure is not None
         if needs_sun:
             sun0, sun_velocity = sun_state(t0)
@@ -102,6 +107,10 @@ class OrbitDynamics:
             acceleration = central_gravity(r)
             if self.j2:
                 acceleration = acceleration + j2_gravity(r, pole)
+            if self.geopotential is not None:
+                acceleration = acceleration + self.geopotential.acceleration(
+                    r, rotation, t - t0
+                )
             if self.drag is not None:
                 acceleration = acceleration + self.drag.acceleration(r, v, pole)
             if needs_sun:
@@ -136,4 +145,4 @@ class OrbitDynamics:
 
     @property
     def _needs_pole(self) -> bool:
-        return self.j2 or self.drag is not None
+        return self.j2 or self.geopotential is not None or self.drag is not None
