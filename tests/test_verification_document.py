@@ -12,7 +12,7 @@ def test_every_requirement_and_case_appears_once() -> None:
     rows = re.findall(
         r"^\| ((?:REQ|NFR|VAL|BM)-[\w-]*\d) \|", SPECIFICATION, re.MULTILINE
     )
-    assert len(rows) == 37
+    assert len(rows) == 38
     first_cells = re.findall(r"^\| ((?:REQ|NFR|VAL|BM)[^|]*) \|", DOCUMENT, re.M)
     covered = [name for cell in first_cells for name in cell.split(", ")]
     assert sorted(covered) == sorted(rows)

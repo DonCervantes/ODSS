@@ -67,6 +67,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-7.9: [comparación con 69 CubeSats reales](validacion/reales.md) de Spire y Planet (VAL-ORB-05). Los datos no están en el repositorio, por su licencia.
 - T-7.8: [análisis de sensibilidad](validacion/sensibilidad.md) de la misión de 400 km a 20 datos, casi todos supuestos.
 - T-7.7: [documento de verificación y validación](verificacion.md), con la estructura de NASA-STD-7009B. Falta la revisión del asesor (D-08).
 - T-8.3: cuaderno `cuadernos/primeros_pasos.ipynb`, que se abre en Google Colab. La integración continua lo ejecuta de principio a fin. Se comprobó en Colab el 1 de enero de 2027, sin errores.
@@ -874,6 +875,7 @@ $$
 | VAL-ORB-02 | Órbita con J2 | SGP4 | Precesión del nodo | Planos orbitales a menos de 1 km en 24 h, la exactitud inicial de un TLE |
 | VAL-ORB-03 | Sombra cilíndrica | Cálculo manual | Duración de sombra | < 1 s por pase |
 | VAL-ORB-04 | Sombra cilíndrica frente a cónica | GMAT (umbra y penumbra) | Diferencia por cruce | Se reporta, sin límite. Estimado: 4 a 5 s para ángulos beta de 0 a 30°, y más de 10 s a 60° |
+| VAL-ORB-05 | Órbitas medidas de CubeSats 3U, hasta 24 h | Spire y Planet | Separación de los planos orbitales | < 1 km. La posición se reporta, sin límite |
 | VAL-ACT-01 | Detumbling con B-dot | Basilisk | Velocidad angular final | Menor a 0,5 °/s al cabo de 2 órbitas (D-21) |
 | VAL-ACT-02 | Actitud en caso equivalente | Basilisk | Error de actitud | < 0,1° en una órbita (meta) |
 | VAL-EPS-01 | Potencia generada en una órbita | Cálculo manual | Energía generada | Error menor a 1 % |
@@ -1222,6 +1224,12 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 - Criterios de aceptación: [reporte](validacion/sensibilidad.md) con el intervalo de cada dato, su origen y su efecto.
 - Dependencias: T-8.2.
 
+**T-7.9 Comparación con satélites reales**
+
+- Descripción: predicción de la órbita de CubeSats 3U a partir de un estado medido, comparada con los estados medidos del día siguiente.
+- Criterios de aceptación: VAL-ORB-05, con el límite fijado antes de descargar los datos, y [reporte](validacion/reales.md).
+- Dependencias: T-2.9.
+
 ### Épica E8. Interfaz y uso (Semestre 4)
 
 **T-8.1 Interfaz de línea de comandos**
@@ -1320,6 +1328,9 @@ Estas referencias deben verificarse (editorial, edición, año y DOI) antes de c
 - NASA (2024). NASA-STD-7009B, *Standard for Models and Simulations*.
 - Heidt, H., et al. (2000). CubeSat: A new generation of picosatellite for education and industry low-cost space experimentation. *SmallSat Conference*.
 - Cal Poly. *CubeSat Design Specification*. Revisión vigente.
+- Planet Labs PBC. [*Planet Public Orbital Ephemerides*](https://ephemerides.planet-labs.com/). Licencia CC BY-NC 4.0.
+- UCAR COSMIC Program. [Datos de Spire contratados por NOAA](https://data.cosmic.ucar.edu/gnss-ro/spire/noaa/nrt/), órbitas `leoOrb`.
+- Foster, C., Hallam, H., & Mason, J. (2015). [Orbit determination and differential-drag control of Planet Labs CubeSat constellations](https://arxiv.org/abs/1509.03270). Exactitud de las órbitas de Planet.
 - Orekit (CS GROUP). Biblioteca abierta de astrodinámica. https://www.orekit.org
 - GMAT (NASA). Herramienta abierta de diseño de misiones. https://github.com/nasa/GMAT
 - AVSLab. *Basilisk*. https://github.com/AVSLab/basilisk

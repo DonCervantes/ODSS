@@ -8,6 +8,7 @@ nav:
   - Verificación y validación: verificacion.md
   - Reportes de validación:
       - Precesión del nodo: validacion/precesion.md
+      - Satélites reales: validacion/reales.md
       - Sombra y pases: validacion/eventos.md
       - Actitud: validacion/actitud.md
       - Energía: validacion/energia.md
