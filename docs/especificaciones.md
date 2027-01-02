@@ -8,12 +8,12 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 | Proyecto | Tesis de maestría, Facultad de Ingeniería, UNAM |
 | Autor | Daniel Adrián Elías Cruz Cervantes |
 | Asesor | Pendiente |
-| Versión | 0.2.1 (borrador para revisión) |
+| Versión | 0.3 (borrador para revisión) |
 | Repositorio | `ODSS` (público en GitHub) |
-| Fecha | 30 de diciembre de 2026 |
-| Estado | PDR en preparación; TDR pendiente |
-| Herramienta base | Basilisk (integración) y simulador propio en Python |
-| Herramientas de validación | SGP4, Orekit, GMAT, Basilisk |
+| Fecha | 1 de enero de 2027 |
+| Estado | Simulador programado y validado; falta la revisión del asesor |
+| Herramienta base | Simulador propio en Python |
+| Herramientas de validación | SGP4, Orekit, GMAT y Basilisk, como referencias externas |
 
 ---
 
@@ -36,11 +36,11 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 | D-03 | Satélite de referencia: 3U genérico con parámetros de la especificación CubeSat | Cerrada | Evita depender de datos de un proyecto específico. |
 | D-04 | Órbitas configurables, con un caso de referencia por cada órbita | Cerrada | Demuestra generalidad del simulador. |
 | D-05 | Núcleo en Python en la primera versión; aceleración en C o C++ después | Cerrada | Accesibilidad y velocidad de desarrollo. |
-| D-06 | Simulador propio en Python, integrado con Basilisk para la actitud compleja | Cerrada | Aporte propio y referencia sólida. |
+| D-06 | Simulador propio en Python; Basilisk, solo como referencia externa de la actitud | Cerrada | Aporte propio y referencia sólida. Al principio se pensó en integrarlo, pero como referencia es más útil si no forma parte del simulador (T-3.6). |
 | D-07 | Validación con SGP4, Orekit, GMAT y Basilisk | Cerrada | Cuatro referencias independientes. |
 | D-08 | Asesor de tesis | Pendiente | Requisito administrativo. |
 | D-09 | Licencia del código propio: Apache-2.0 | Cerrada | Permisiva, aprobada por la OSI y con cláusula de patentes. |
-| D-10 | Términos de uso de Basilisk: licencia ISC | Cerrada | Verificada en el archivo LICENSE del repositorio oficial el 30 de diciembre de 2026. Es permisiva y no limita la integración. |
+| D-10 | Términos de uso de Basilisk: licencia ISC | Cerrada | Verificada en el archivo LICENSE del repositorio oficial el 30 de diciembre de 2026. Es permisiva y no limita su uso. |
 | D-11 | Versión de Python mínima: 3.11 | Cerrada | La 3.10 terminó su soporte en octubre de 2026. |
 | D-12 | Arrastre y SRP con área constante en v1 | Cerrada | Permite validar la órbita por separado de la actitud. La interfaz admite después un cálculo por caras. |
 | D-13 | Los modelos físicos son funciones puras que llama el integrador | Cerrada | DOP853 evalúa las fuerzas varias veces por paso. El bus solo recibe estados aceptados. |
@@ -54,6 +54,13 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 | D-21 | Objetivo de frenado: menos de 0,5 °/s en 2 órbitas, desde 10 °/s | Cerrada | En simulación basta con 1 órbita, y con 1,2 desde 30 °/s. Falta confirmarlo con el asesor. |
 
 ### 0.3 Cambios
+
+**Versión 0.3**
+
+- D-06: Basilisk es una referencia externa y no una parte del simulador. Se corrigen las secciones que aún hablaban de integrarlo: 1, 2.1, 3.8, T-3.6 y 9.
+- T-9.1 a T-9.5: borradores del anteproyecto y de la tesis, en LaTeX. Se guardan fuera del repositorio.
+- Sección 10: recomendaciones de la UNAM sobre el uso de inteligencia artificial, y límites que falta acordar con el asesor.
+- Sección 11: la referencia de Basilisk es el artículo de 2020, en lugar de la ponencia de 2018.
 
 **Versión 0.2.1**
 
@@ -116,7 +123,7 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 
 ## 1. Resumen ejecutivo
 
-El proyecto desarrolla un simulador modular, de código abierto, para evaluar los subsistemas de un nanosatélite CubeSat 3U: dinámica orbital, dinámica de actitud, energía, térmico y comunicaciones. El núcleo se implementa en Python. Para los casos de actitud complejos se integra con Basilisk. El simulador se valida contra SGP4, Orekit, GMAT y Basilisk, y el proceso de verificación y validación sigue la norma NASA-STD-7009.
+El proyecto desarrolla un simulador modular, de código abierto, para evaluar los subsistemas de un nanosatélite CubeSat 3U: dinámica orbital, dinámica de actitud, energía, térmico y comunicaciones. El núcleo se implementa en Python. El simulador se valida contra SGP4, Orekit, GMAT y Basilisk, con cálculos manuales y con las órbitas medidas de 69 CubeSats. El proceso de verificación y validación sigue la norma NASA-STD-7009.
 
 El aporte de la tesis no es el cálculo de órbitas, que ya existe en varias herramientas. El aporte es una arquitectura modular para CubeSat que integra cinco subsistemas, con interfaces explícitas, pruebas automatizadas, validación cuantitativa documentada y reproducibilidad.
 
@@ -132,7 +139,7 @@ El aporte de la tesis no es el cálculo de órbitas, que ya existe en varias her
 - Subsistema térmico: modelo de nodos concentrados (lumped capacitance) con radiación e insolación.
 - Subsistema de comunicaciones: balance de enlace hacia estaciones terrenas.
 - Casos de referencia para varias órbitas de baja altitud.
-- Integración con Basilisk para la dinámica de actitud compleja.
+- Comparación de la actitud con Basilisk, un simulador independiente, en casos equivalentes.
 
 ### 2.2 Excluido
 
@@ -228,7 +235,7 @@ Basilisk y Orekit se usan solo para validación, desde los generadores de refere
 |---|---|---|---|---|
 | R-01 | El alcance de cinco subsistemas excede el tiempo disponible. | Alta | Alto | Las interfaces de todos los subsistemas se definen desde el inicio. Si falta tiempo, térmico y comunicaciones se entregan en nivel básico. |
 | R-02 | Las referencias usan modelos distintos y no son comparables. | Alta | Medio | Se documenta el modelo de cada referencia y se compara con modelos equivalentes siempre que sea posible. |
-| R-03 | La licencia de Basilisk limita la integración. | Cerrado | Alto | Resuelto: licencia ISC, permisiva (D-10). |
+| R-03 | La licencia de Basilisk limita su uso. | Cerrado | Alto | Resuelto: licencia ISC, permisiva (D-10). |
 | R-04 | Falta de asesor en los primeros meses. | Media | Medio | Definir el asesor en el primer semestre. |
 | R-05 | Precisión insuficiente del arrastre atmosférico por falta de datos de actividad solar. | Media | Medio | NRLMSISE-00 con la actividad solar del escenario (T-2.11). Como no se puede conocer de antemano, hay que comparar casos con el Sol tranquilo y activo. |
 | R-06 | El rendimiento de Python no alcanza la meta NFR-001. | Media | Bajo | Usar vectorización con NumPy y reservar la aceleración en C/C++ para versiones futuras. |
@@ -1112,7 +1119,7 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 - Criterios de aceptación: VAL-ACT-01 con velocidad angular final bajo el criterio propuesto, y convergencia a la ley continua al reducir el intervalo.
 - Dependencias: T-3.4.
 
-**T-3.6 Integración con Basilisk**
+**T-3.6 Comparación con Basilisk**
 
 - Descripción: `tools/generate_basilisk_attitude.py` simula en Basilisk un escenario equivalente y guarda la referencia que usan las pruebas, igual que se hace con Orekit. Basilisk no es una dependencia de ODSS.
 - Criterios de aceptación: mismo escenario en ambos simuladores; diferencia de actitud calculada con la fórmula de la sección 6.8.
@@ -1249,6 +1256,7 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 
 - Descripción: [documento](verificacion.md) que sigue la estructura de NASA-STD-7009B con el plan, los casos y los resultados.
 - Criterios de aceptación: revisado por el asesor.
+- Resultado: documento completo. Falta la revisión del asesor (D-08).
 - Dependencias: T-7.5, todos los casos VAL.
 
 **T-7.8 Análisis de sensibilidad**
@@ -1287,32 +1295,37 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 
 **T-9.1 Anteproyecto**
 
-- Descripción: documento en LaTeX (ya en borrador, `anteproyecto.tex`).
+- Descripción: documento en LaTeX (`anteproyecto.tex`).
 - Criterios de aceptación: aprobado por el asesor.
+- Resultado: borrador completo, fuera del repositorio. Falta la aprobación del asesor (D-08).
 - Dependencias: D-08.
 
 **T-9.2 Capítulo de marco teórico**
 
 - Descripción: desarrollo de las secciones 6.1 a 6.8 con referencias.
 - Criterios de aceptación: cada ecuación tiene referencia y supuestos.
+- Resultado: borrador con 59 ecuaciones y 39 supuestos. Una tabla indica la fuente, los supuestos y el módulo de cada ecuación. Falta la revisión del autor.
 - Dependencias: T-9.1.
 
 **T-9.3 Capítulo de diseño**
 
 - Descripción: arquitectura, contratos, decisiones y riesgos del PDR y TDR.
 - Criterios de aceptación: coincide con el código en la versión final.
+- Resultado: borrador comparado con el código: mensajes, interfaces, carpetas y constantes. Falta la revisión del autor.
 - Dependencias: T-1.7.
 
 **T-9.4 Capítulo de validación**
 
 - Descripción: resultados de VAL y BM, con tablas y gráficas.
 - Criterios de aceptación: cada resultado se puede reproducir con su configuración.
+- Resultado: borrador con los archivos, las huellas y el identificador de cada comparación. Falta la revisión del autor.
 - Dependencias: T-7.7.
 
 **T-9.5 Conclusiones y trabajo futuro**
 
 - Descripción: resumen de resultados, limitaciones y mejoras, incluida la aceleración en C/C++.
 - Criterios de aceptación: aprobado por el asesor.
+- Resultado: borrador. Faltan la revisión del autor y la aprobación del asesor (D-08).
 - Dependencias: T-9.4.
 
 ---
@@ -1322,7 +1335,7 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 | Semestre | Épicas | Hitos |
 |---|---|---|
 | 1 | E0, E1, E2 (hasta T-2.5) | Núcleo funcional, órbita con J2 y arrastre, pruebas automatizadas. |
-| 2 | E2 (T-2.6 a T-2.9), E3, E7 (T-7.1, T-7.2, T-7.3 sombra, T-7.4) | Propagador completo, actitud con B-dot, integración con Basilisk, primera validación. |
+| 2 | E2 (T-2.6 a T-2.9), E3, E7 (T-7.1, T-7.2, T-7.3 sombra, T-7.4) | Propagador completo, actitud con B-dot, comparación con Basilisk, primera validación. |
 | 3 | E4, E5, E6, E7 (T-7.3 visibilidad) | Subsistemas de energía, térmico y comunicaciones en versión básica. |
 | 4 | E7 (completo), E8, E9 | Validación completa, interfaz, documento final y defensa. |
 
@@ -1334,8 +1347,8 @@ Si el tiempo no alcanza, el orden de recorte es: térmico de nodos múltiples (T
 
 1. Asesor de tesis (D-08).
 2. Fechas de inicio y del PDR (D-17).
-3. Reglas de la UNAM o del programa sobre el uso de herramientas de IA en la tesis.
-4. Criterios definitivos de aceptación de VAL-ORB-01 y VAL-ACT-02. Los valores marcados como "meta" se confirman después de la primera validación.
+3. Reglas del programa de posgrado sobre el uso de inteligencia artificial en la tesis. La UNAM recomienda indicar los contenidos generados y especificar su uso en la metodología ([recomendaciones de 2025](https://iagen.unam.mx/recursos/Recomendaciones_IAGEN_UNAM_2025.pdf)).
+4. Límites de VAL-ORB-01 y VAL-ACT-02. Se cumplen, con 1,4 cm y 0,017°, pero falta acordarlos con el asesor.
 
 ---
 
@@ -1350,7 +1363,7 @@ Estas referencias deben verificarse (editorial, edición, año y DOI) antes de c
 - Wertz, J. R., & Larson, W. J. (Eds.) (1999). *Space Mission Analysis and Design* (3.ª ed.). Microcosm / Kluwer.
 - Gilmore, D. G. (Ed.) (2002). *Spacecraft Thermal Control Handbook*. AIAA.
 - Patel, M. R. (2004). *Spacecraft Power Systems*. CRC Press.
-- Kenneally, P. W., Piggott, S., & Schaub, H. (2018). Basilisk: A flexible, scalable and modular astrodynamics simulation framework. *ICATT 2018*.
+- Kenneally, P. W., Piggott, S., & Schaub, H. (2020). Basilisk: A flexible, scalable and modular astrodynamics simulation framework. *Journal of Aerospace Information Systems*, 17(9), 496-507. https://doi.org/10.2514/1.I010762.
 - Vallado, D. A., Crawford, P., Hujsak, R., & Kelso, T. S. (2006). Revisiting Spacetrack Report #3. *AIAA 2006-6753*.
 - Pavlis, N. K., et al. (2012). The development and evaluation of the Earth Gravitational Model 2008 (EGM2008). *Journal of Geophysical Research*.
 - Lemoine, F. G., et al. (1998). *The Development of the Joint NASA GSFC and the National Imagery and Mapping Agency (NIMA) Geopotential Model EGM96*. NASA/TP-1998-206861. Coeficientes tomados de GMAT.
