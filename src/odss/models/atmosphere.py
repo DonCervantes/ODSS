@@ -2,6 +2,7 @@
 
 import math
 from bisect import bisect_right
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -107,6 +108,19 @@ class ExponentialAtmosphere:
         layer = self.layers[max(index - 1, 0)]
         return layer.density * math.exp((layer.base - altitude) / layer.scale)
 
+    def field(self, t0: float, rotation: Array) -> Callable[[Array, float], float]:
+        """Devolver la densidad [kg/m³] según la posición en GCRF [m] y el tiempo.
+
+        Tiene la forma que usa `Drag`. Esta atmósfera no cambia con el tiempo.
+        ``rotation`` es la matriz de GCRF a ITRF.
+        """
+        pole = rotation[2]
+
+        def density(r: Array, elapsed: float) -> float:
+            return self.density(geodetic_altitude(r, pole))
+
+        return density
+
 
 def geodetic_altitude(r: Array, pole: Array) -> float:
     """Calcular la altitud sobre el elipsoide WGS84 [m].
@@ -117,17 +131,28 @@ def geodetic_altitude(r: Array, pole: Array) -> float:
         Posición respecto al centro de la Tierra [m].
     pole
         Vector unitario del polo norte terrestre, en el mismo marco.
+    """
+    z = float(r @ pole)
+    return geodetic_coordinates(math.sqrt(max(float(r @ r) - z * z, 0.0)), z)[1]
+
+
+def geodetic_coordinates(p: float, z: float) -> tuple[float, float]:
+    """Calcular la latitud [rad] y la altitud [m] sobre el elipsoide WGS84.
+
+    Parameters
+    ----------
+    p, z
+        Distancia al eje de la Tierra y al plano del ecuador [m].
 
     References
     ----------
     Bowring (1976). Su error es menor a 1 mm en órbita baja.
     """
-    z = float(r @ pole)
-    p = math.sqrt(max(float(r @ r) - z * z, 0.0))
     reduced = math.atan2(z * R_EARTH, p * _POLAR_RADIUS)
     latitude = math.atan2(
         z + _E2 / (1.0 - _E2) * _POLAR_RADIUS * math.sin(reduced) ** 3,
         p - _E2 * R_EARTH * math.cos(reduced) ** 3,
     )
     sin, cos = math.sin(latitude), math.cos(latitude)
-    return p * cos + z * sin - R_EARTH * math.sqrt(1.0 - _E2 * sin * sin)
+    altitude = p * cos + z * sin - R_EARTH * math.sqrt(1.0 - _E2 * sin * sin)
+    return latitude, altitude

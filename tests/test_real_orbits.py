@@ -6,7 +6,7 @@ Las órbitas medidas no están en el repositorio, por su licencia.
 import io
 import math
 import tarfile
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +20,7 @@ from odss.core.time import tt_from_utc
 from odss.io.reports import write_report
 from odss.models.geopotential import MAX_DEGREE
 from odss.validation.real_orbits import (
+    ACTIVITY,
     TYPICAL_BALLISTIC,
     Arc,
     RealOrbit,
@@ -34,6 +35,7 @@ from odss.validation.real_orbits import (
     read_spire,
     real_orbit_report,
     select,
+    solar_activity,
 )
 
 GPS_START = datetime(2025, 3, 1, 1, 2, 16, tzinfo=UTC)
@@ -172,15 +174,34 @@ def test_report_with_both_sources(tmp_path: Path) -> None:
     full = [compare(orbit, degree=MAX_DEGREE) for orbit in (spire, *planet)]
     assert simple[0].distance[-1] < 0.01 < simple[1].distance[-1]
     assert full[1].distance[-1] < 0.01 < full[0].distance[-1]
-    drag = drag_effect(planet, factors=(0.0, 3.0), workers=1)
-    behind, ahead = (float(row[1].replace(",", ".")) for row in drag.rows)
+    solar = [
+        compare(orbit, degree=MAX_DEGREE, solar=True) for orbit in (spire, *planet)
+    ]
+    drag = drag_effect(planet, solar[1:], factors=(0.0, 3.0), workers=1)
+    behind, ahead, real = (float(row[1].replace(",", ".")) for row in drag.rows)
     # Más arrastre baja la órbita y adelanta el satélite.
     assert behind < 0.0 < ahead
     assert ahead == pytest.approx(-2.0 * behind, rel=0.1)
+    # En esa fecha, NRLMSISE-00 da más densidad que la atmósfera exponencial.
+    assert 0.0 < real < ahead
 
-    report = real_orbit_report(simple, full, drag, files)
+    report = real_orbit_report(simple, full, solar, drag, files)
     write_report(report, tmp_path / "reales.md")
-    assert [criterion.passed for criterion in report.criteria] == [True] * 4
+    assert [criterion.passed for criterion in report.criteria] == [True] * 6
+
+
+def test_solar_activity_of_each_date() -> None:
+    """Una órbita que empieza un día puede transcurrir casi toda en el siguiente."""
+
+    def orbit(start: float, end: float) -> RealOrbit:
+        arcs = (Arc(T0 + np.array([h * 3600.0]), Y0[None]) for h in (start, end))
+        return RealOrbit("x", "x", tuple(arcs), 60.0)
+
+    first, second = ACTIVITY[date(2025, 3, 1)], ACTIVITY[date(2025, 3, 2)]
+    assert solar_activity(orbit(0.0, 23.0)) == first
+    assert solar_activity(orbit(22.2, 46.2)) == second
+    with pytest.raises(ValueError, match="2025-03-03"):
+        solar_activity(orbit(48.0, 72.0))
 
 
 def test_only_altitudes_within_the_requirement() -> None:

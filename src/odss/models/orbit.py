@@ -92,6 +92,7 @@ class OrbitDynamics:
         if self._needs_pole:
             rotation = gcrf_to_itrf_matrix(t0, self.eop.at(t0))
         pole = rotation[2]
+        drag = None if self.drag is None else self.drag.field(t0, rotation)
         needs_sun = self.sun_gravity or self.solar_pressure is not None
         if needs_sun:
             sun0, sun_velocity = sun_state(t0)
@@ -111,8 +112,8 @@ class OrbitDynamics:
                 acceleration = acceleration + self.geopotential.acceleration(
                     r, rotation, t - t0
                 )
-            if self.drag is not None:
-                acceleration = acceleration + self.drag.acceleration(r, v, pole)
+            if drag is not None:
+                acceleration = acceleration + drag(r, v, t - t0)
             if needs_sun:
                 sun = sun0 + (t - t0) * sun_velocity
                 if self.sun_gravity:

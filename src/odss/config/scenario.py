@@ -29,6 +29,7 @@ from odss.models.attitude import RigidBody, SpacecraftDynamics
 from odss.models.drag import Drag
 from odss.models.geopotential import MAX_DEGREE, Geopotential
 from odss.models.link import Link, Transmitter
+from odss.models.nrlmsise import Nrlmsise00
 from odss.models.orbit import OrbitDynamics
 from odss.models.power import Battery, SolarPanel
 from odss.models.srp import SolarPressure
@@ -665,17 +666,31 @@ def _parse_link(table: "_Table", stations: list["_Table"]) -> LinkConfiguration:
     )
 
 
-def _parse_atmosphere(root: "_Table") -> ExponentialAtmosphere:
+def _parse_atmosphere(root: "_Table") -> ExponentialAtmosphere | Nrlmsise00:
     if "atmosfera" not in root:
         return ExponentialAtmosphere()
     table = root.table("atmosfera")
-    layer = Layer(
-        base=table.number("altitud_base_km", low=0.0) * 1e3,
-        density=table.number("densidad_base_kg_m3", above=0.0),
-        scale=table.number("altura_escala_km", low=1.0) * 1e3,
-    )
+    models = ("exponencial", "nrlmsise00")
+    atmosphere: ExponentialAtmosphere | Nrlmsise00
+    if table.text("modelo", default=models[0], choices=models) == "nrlmsise00":
+        # Los límites abarcan la actividad solar registrada desde 1957.
+        flux = table.number("f107_sfu", low=50.0, high=400.0)
+        atmosphere = Nrlmsise00(
+            f107=flux,
+            mean_f107=table.number(
+                "f107_medio_sfu", low=50.0, high=400.0, default=flux
+            ),
+            ap=table.number("ap", low=0.0, high=400.0),
+        )
+    else:
+        layer = Layer(
+            base=table.number("altitud_base_km", low=0.0) * 1e3,
+            density=table.number("densidad_base_kg_m3", above=0.0),
+            scale=table.number("altura_escala_km", low=1.0) * 1e3,
+        )
+        atmosphere = ExponentialAtmosphere((layer,))
     table.finish()
-    return ExponentialAtmosphere((layer,))
+    return atmosphere
 
 
 def _parse_integrator(

@@ -67,7 +67,8 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
-- T-2.10: gravedad terrestre hasta grado 20 con coeficientes EGM96, opcional. Por defecto se usa solo J2. El reporte de VAL-ORB-05 compara los dos modelos.
+- T-2.11: atmósfera NRLMSISE-00, opcional, con la actividad solar del escenario. Por defecto se usa la exponencial. El reporte de VAL-ORB-05 compara las dos.
+- T-2.10: gravedad terrestre hasta grado 20 con coeficientes EGM96, opcional. Por defecto se usa solo J2. El reporte de VAL-ORB-05 la compara con J2.
 - T-7.9: [comparación con 69 CubeSats reales](validacion/reales.md) de Spire y Planet (VAL-ORB-05). Los datos no están en el repositorio, por su licencia.
 - T-7.8: [análisis de sensibilidad](validacion/sensibilidad.md) de la misión de 400 km a 20 datos, casi todos supuestos.
 - T-7.7: [documento de verificación y validación](verificacion.md), con la estructura de NASA-STD-7009B. Falta la revisión del asesor (D-08).
@@ -216,7 +217,7 @@ Basilisk y Orekit se usan solo para validación, desde los generadores de refere
 | Integrador | RK4 de paso fijo | DOP853 de paso adaptativo | Verlet | **B** para simulación; **A** para pruebas, porque su comportamiento es predecible. |
 | Representación de actitud | Ángulos de Euler | Matriz de cosenos directores | Cuaterniones | **C**: evita singularidades y es estándar en la literatura. |
 | Campo magnético | Dipolo centrado | IGRF | Dipolo con correcciones | **A** en v1; **B** como mejora de validación. |
-| Atmósfera | Exponencial simple | NRLMSISE-00 | Jacchia-Roberts | **A** en v1, con parámetros de Vallado; **B** como referencia de validación si es viable. |
+| Atmósfera | Exponencial simple | NRLMSISE-00 | Jacchia-Roberts | **A** por defecto, con parámetros de Vallado; **B** opcional, para tener en cuenta la actividad solar (T-2.11). |
 | Validación de órbita | Solo SGP4 | Solo Orekit | SGP4, Orekit, GMAT | **C**, porque cada herramienta valida un aspecto distinto. |
 
 ### 3.8 Riesgos
@@ -227,7 +228,7 @@ Basilisk y Orekit se usan solo para validación, desde los generadores de refere
 | R-02 | Las referencias usan modelos distintos y no son comparables. | Alta | Medio | Se documenta el modelo de cada referencia y se compara con modelos equivalentes siempre que sea posible. |
 | R-03 | La licencia de Basilisk limita la integración. | Cerrado | Alto | Resuelto: licencia ISC, permisiva (D-10). |
 | R-04 | Falta de asesor en los primeros meses. | Media | Medio | Definir el asesor en el primer semestre. |
-| R-05 | Precisión insuficiente del arrastre atmosférico por falta de datos de actividad solar. | Media | Medio | Documentar el efecto y usar un intervalo de incertidumbre. |
+| R-05 | Precisión insuficiente del arrastre atmosférico por falta de datos de actividad solar. | Media | Medio | NRLMSISE-00 con la actividad solar del escenario (T-2.11). Como no se puede conocer de antemano, hay que comparar casos con el Sol tranquilo y activo. |
 | R-06 | El rendimiento de Python no alcanza la meta NFR-001. | Media | Bajo | Usar vectorización con NumPy y reservar la aceleración en C/C++ para versiones futuras. |
 
 ---
@@ -256,6 +257,7 @@ src/odss/
 │   ├── orbit.py       # Dinámica orbital para el planificador
 │   ├── attitude.py    # Dinámica de actitud, junto con la órbita
 │   ├── atmosphere.py  # Densidad atmosférica
+│   ├── nrlmsise.py    # Densidad según la actividad solar (NRLMSISE-00)
 │   ├── drag.py        # Arrastre atmosférico
 │   ├── srp.py         # Presión de radiación solar y sombra
 │   ├── third_body.py  # Sol y Luna
@@ -621,7 +623,7 @@ $$
 
 El término $n = 2$, $m = 0$ se omite porque es J2. $\lambda$ es la longitud, y $\bar{P}_{nm}$, $\bar{C}_{nm}$ y $\bar{S}_{nm}$ tienen normalización completa. $\mu$ y $R$ son los de EGM96. Dentro de cada intervalo, la Tierra gira alrededor del eje Z de ITRF. Se omiten las mareas.
 
-**Arrastre atmosférico**, con densidad exponencial local:
+**Arrastre atmosférico**, por defecto con densidad exponencial local:
 
 $$
 \rho(h) = \rho_0 \exp\left(-\frac{h - h_0}{H}\right)
@@ -632,6 +634,8 @@ $$
 $$
 
 donde $\mathbf{v}_{rel} = \mathbf{v} - \boldsymbol{\omega}_\oplus\times\mathbf{r}$ y $h$ es la altitud geodésica sobre el elipsoide WGS84. Con $h = r - R_\oplus$, la altitud tendría un error de hasta 21 km cerca de los polos, es decir, cerca de 40 % en la densidad a 500 km. La simulación se detiene con un error si el satélite baja de 80 km sobre el radio ecuatorial.
+
+Con `modelo = "nrlmsise00"`, $\rho$ sale del modelo empírico NRLMSISE-00 (Picone et al., 2002). Depende de la altitud y la latitud geodésicas, la longitud, la hora solar y UTC, el día del año, y de tres índices constantes durante la simulación: el flujo solar F10.7 del día anterior, su media de 81 días y el índice geomagnético Ap. La hora solar se calcula con la posición del Sol. Suma las masas de He, O, N₂, O₂, Ar, H y N, y el oxígeno anómalo. Solo se incluye la parte del modelo sobre 72,5 km, sin los índices Ap de cada 3 horas.
 
 **Presión de radiación solar**, con función de sombra cilíndrica $\nu$:
 
@@ -1066,6 +1070,13 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 - Criterios de aceptación: diferencia menor a 5 cm en 24 horas frente a Orekit con los mismos coeficientes, y aceleración igual al gradiente numérico del potencial.
 - Dependencias: T-2.2, T-1.3.
 
+**T-2.11 Atmósfera con actividad solar**
+
+- Descripción: modelo NRLMSISE-00, con `modelo`, `f107_sfu`, `f107_medio_sfu` y `ap` en la sección `[atmosfera]` del escenario. Por defecto, la atmósfera exponencial.
+- Criterios de aceptación: diferencia menor a 0,001 % con los resultados de prueba publicados con la versión en C; menor a 0,003 % en la densidad y a 5 cm en 24 horas frente a Orekit, con la misma actividad solar.
+- Resultado: con la actividad solar de la fecha, el retraso medio de los satélites de Planet en el [reporte de VAL-ORB-05](validacion/reales.md) baja de 2,5 a 1,2 km.
+- Dependencias: T-2.4, T-2.5, T-2.6.
+
 ### Épica E3. Actitud y control (Semestre 2)
 
 **T-3.1 Cinemática de cuaterniones**
@@ -1338,6 +1349,7 @@ Estas referencias deben verificarse (editorial, edición, año y DOI) antes de c
 - Vallado, D. A., Crawford, P., Hujsak, R., & Kelso, T. S. (2006). Revisiting Spacetrack Report #3. *AIAA 2006-6753*.
 - Pavlis, N. K., et al. (2012). The development and evaluation of the Earth Gravitational Model 2008 (EGM2008). *Journal of Geophysical Research*.
 - Lemoine, F. G., et al. (1998). *The Development of the Joint NASA GSFC and the National Imagery and Mapping Agency (NIMA) Geopotential Model EGM96*. NASA/TP-1998-206861. Coeficientes tomados de GMAT.
+- Picone, J. M., Hedin, A. E., Drob, D. P., & Aikin, A. C. (2002). NRLMSISE-00 empirical model of the atmosphere: Statistical comparisons and scientific issues. *Journal of Geophysical Research*, 107(A12). https://doi.org/10.1029/2002JA009430. Traducido de la [versión en C de Dominik Brodowski](https://git.linta.de/~brodo/nrlmsise-00.git/), de dominio público.
 - IAGA (2024). *International Geomagnetic Reference Field: 14th generation*. Coeficientes publicados por NOAA NCEI.
 - Alken, P., et al. (2021). International Geomagnetic Reference Field: the thirteenth generation. *Earth, Planets and Space*.
 - Stephens, G. L., et al. (2012). An update on Earth's energy balance in light of the latest global observations. *Nature Geoscience*, 5.

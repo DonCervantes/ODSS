@@ -1,13 +1,15 @@
 """Arrastre atmosférico."""
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
 from numpy.typing import NDArray
 
 from odss.core.constants import OMEGA_EARTH
-from odss.models.atmosphere import ExponentialAtmosphere, geodetic_altitude
+from odss.models.atmosphere import ExponentialAtmosphere
+from odss.models.nrlmsise import Nrlmsise00
 
 Array = NDArray[np.float64]
 
@@ -33,7 +35,9 @@ class Drag:
     mass: float
     area: float
     coefficient: float
-    atmosphere: ExponentialAtmosphere = field(default_factory=ExponentialAtmosphere)
+    atmosphere: ExponentialAtmosphere | Nrlmsise00 = field(
+        default_factory=ExponentialAtmosphere
+    )
 
     def __post_init__(self) -> None:
         for value in (self.mass, self.area, self.coefficient):
@@ -42,7 +46,22 @@ class Drag:
                     "La masa, el área y el coeficiente de arrastre deben ser positivos"
                 )
 
-    def acceleration(self, r: Array, v: Array, pole: Array) -> Array:
+    def field(
+        self, t0: float, rotation: Array
+    ) -> Callable[[Array, Array, float], Array]:
+        """Devolver la aceleración para tiempos cercanos a ``t0``.
+
+        Es una función de la posición [m] y la velocidad [m/s] en GCRF, y del tiempo
+        desde ``t0`` [s]. ``rotation`` es la matriz de GCRF a ITRF en ``t0``.
+        """
+        density, pole = self.atmosphere.field(t0, rotation), rotation[2]
+
+        def acceleration(r: Array, v: Array, elapsed: float) -> Array:
+            return self.acceleration(r, v, pole, density(r, elapsed))
+
+        return acceleration
+
+    def acceleration(self, r: Array, v: Array, pole: Array, density: float) -> Array:
         """Calcular la aceleración [m/s²] en un marco inercial.
 
         Parameters
@@ -51,6 +70,8 @@ class Drag:
             Posición [m] y velocidad [m/s] respecto al centro de la Tierra.
         pole
             Vector unitario del polo norte terrestre, en el mismo marco.
+        density
+            Densidad del aire [kg/m³].
 
         References
         ----------
@@ -64,6 +85,5 @@ class Drag:
         vy -= OMEGA_EARTH * (pz * x - px * z)
         vz -= OMEGA_EARTH * (px * y - py * x)
         speed = math.sqrt(vx * vx + vy * vy + vz * vz)
-        density = self.atmosphere.density(geodetic_altitude(r, pole))
         factor = -0.5 * density * self.coefficient * self.area / self.mass * speed
         return np.array([factor * vx, factor * vy, factor * vz])

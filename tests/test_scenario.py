@@ -30,6 +30,7 @@ from odss.models.atmosphere import ExponentialAtmosphere, Layer
 from odss.models.drag import Drag
 from odss.models.geopotential import Geopotential
 from odss.models.link import Link, Transmitter
+from odss.models.nrlmsise import Nrlmsise00
 from odss.models.orbit import OrbitDynamics
 from odss.models.power import Battery
 from odss.models.srp import SolarPressure
@@ -161,6 +162,23 @@ def test_drag_with_a_custom_atmosphere(tmp_path: Path) -> None:
     scenario = load_scenario(write(tmp_path, text))
     atmosphere = ExponentialAtmosphere((Layer(500e3, 2e-12, 70e3),))
     assert scenario.dynamics.drag == Drag(4.0, 0.03, 2.2, atmosphere)
+
+
+def test_drag_with_solar_activity(tmp_path: Path) -> None:
+    def atmosphere(text: str) -> ExponentialAtmosphere | Nrlmsise00:
+        text = MINIMAL + DRAG + '[atmosfera]\nmodelo = "nrlmsise00"\n' + text
+        drag = load_scenario(write(tmp_path, text)).dynamics.drag
+        assert drag is not None
+        return drag.atmosphere
+
+    text = "f107_sfu = 157.2\nap = 17\n"
+    assert atmosphere(text) == Nrlmsise00(157.2, 157.2, 17.0)
+    text += "f107_medio_sfu = 174.2\n"
+    assert atmosphere(text) == Nrlmsise00(157.2, 174.2, 17.0)
+    with pytest.raises(ScenarioError, match="altitud_base_km"):
+        atmosphere(text + "altitud_base_km = 500\n")
+    with pytest.raises(ScenarioError, match="ap"):
+        atmosphere("f107_sfu = 150\n")
 
 
 def test_heaviest_satellite_is_less_affected_by_drag(tmp_path: Path) -> None:

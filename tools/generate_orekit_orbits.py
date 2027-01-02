@@ -8,6 +8,7 @@ No forma parte de la CI porque necesita Java. Ejecutar desde la raíz:
 import json
 import math
 from collections.abc import Callable
+from random import Random
 from typing import Any
 
 import orekit_setup
@@ -35,6 +36,9 @@ DATA = orekit_setup.ROOT / "tests/data"
 MASS, AREA, DRAG_COEFFICIENT, SOLAR_COEFFICIENT = 4.0, 0.03, 2.2, 1.5
 START = "2025-03-01T00:00:00+00:00"
 HOURS = 24
+# Actividad solar: F10.7 del día anterior, su media de 81 días y Ap.
+ACTIVITIES = [(70.0, 75.0, 4.0), (157.2, 174.2, 17.0), (250.0, 220.0, 80.0)]
+ACTIVITY = ACTIVITIES[1]
 # Nombre, altitud [m], inclinación [grados] y ascensión recta del nodo [grados].
 ORBITS = [
     ("400 km, 51.6 grados", 400e3, 51.6, 30.0),
@@ -65,12 +69,14 @@ def main() -> None:
     propagate("orekit_drag_orbits.json", drag=True, solar=False)
     propagate("orekit_gravity_orbits.json", drag=False, solar=False, gravity=True)
     propagate("orekit_full_orbits.json", drag=True, solar=True)
+    propagate("orekit_nrlmsise_orbits.json", drag=True, solar=False, activity=ACTIVITY)
 
 
 def body_provider(state: Callable[[float], Any]) -> Any:
     """Dar a Orekit la misma efeméride que usa ODSS, para comparar solo fuerzas."""
     import jpype
     from org.hipparchus.geometry.euclidean.threed import Vector3D
+    from org.orekit.frames import FramesFactory
     from org.orekit.time import AbsoluteDate, FieldAbsoluteDate
     from org.orekit.utils import TimeStampedPVCoordinates
 
@@ -84,12 +90,12 @@ def body_provider(state: Callable[[float], Any]) -> Any:
 
         @jpype.JOverride  # type: ignore
         def getPVCoordinates(self, date: Any, frame: Any) -> Any:  # noqa: N802
-            if not frame.isPseudoInertial() or str(frame.getName()) != "GCRF":
-                raise NotImplementedError(str(frame.getName()))
             r, v = state(date.durationFrom(AbsoluteDate.J2000_EPOCH))
-            return TimeStampedPVCoordinates(
+            pv = TimeStampedPVCoordinates(
                 date, Vector3D(*map(float, r)), Vector3D(*map(float, v))
             )
+            gcrf = FramesFactory.getGCRF()
+            return gcrf.getTransformTo(frame, date).transformPVCoordinates(pv)
 
     return Provider()
 
@@ -111,10 +117,78 @@ def gravity_model() -> Any:
     return HolmesFeatherstoneAttractionModel(orekit_setup.itrf(), provider)
 
 
-def propagate(output: str, drag: bool, solar: bool, gravity: bool = False) -> None:
+def nrlmsise(activity: tuple[float, float, float]) -> Any:
+    """Crear la atmósfera NRLMSISE-00 de Orekit con una actividad solar constante."""
+    import jpype
+    from org.orekit.bodies import OneAxisEllipsoid
+    from org.orekit.models.earth.atmosphere import NRLMSISE00
+    from org.orekit.time import AbsoluteDate
+
+    daily, mean, ap = activity
+    interface = "org.orekit.models.earth.atmosphere.NRLMSISE00InputParameters"
+
+    @jpype.JImplements(interface)  # type: ignore
+    class Parameters:
+        @jpype.JOverride  # type: ignore
+        def getMinDate(self) -> Any:  # noqa: N802
+            return AbsoluteDate.PAST_INFINITY
+
+        @jpype.JOverride  # type: ignore
+        def getMaxDate(self) -> Any:  # noqa: N802
+            return AbsoluteDate.FUTURE_INFINITY
+
+        @jpype.JOverride  # type: ignore
+        def getDailyFlux(self, date: Any) -> float:  # noqa: N802
+            return daily
+
+        @jpype.JOverride  # type: ignore
+        def getAverageFlux(self, date: Any) -> float:  # noqa: N802
+            return mean
+
+        @jpype.JOverride  # type: ignore
+        def getAp(self, date: Any) -> Any:  # noqa: N802
+            return jpype.JArray(jpype.JDouble)([ap] * 7)
+
+    shape = OneAxisEllipsoid(R_EARTH, FLATTENING, orekit_setup.itrf())
+    return NRLMSISE00(Parameters(), body_provider(sun_state), shape)
+
+
+def density_points() -> list[dict[str, Any]]:
+    """Calcular la densidad en lugares y fechas al azar, desde 100 hasta 1000 km."""
+    from org.hipparchus.geometry.euclidean.threed import Vector3D
+    from org.orekit.frames import FramesFactory
+
+    random = Random(0)
+    start = orekit_setup.absolute_date("2024-01-02T00:00:00+00:00")
+    result = []
+    for activity in ACTIVITIES:
+        model = nrlmsise(activity)
+        rows = []
+        for _ in range(60):
+            elapsed = round(random.uniform(0.0, 700.0 * 86400.0))
+            height = random.uniform(100e3, 1000e3)
+            z, angle = random.uniform(-1.0, 1.0), random.uniform(0.0, math.tau)
+            p = math.sqrt(1.0 - z * z)
+            unit = (p * math.cos(angle), p * math.sin(angle), z)
+            r = [round((R_EARTH + height) * x, 3) for x in unit]
+            date = start.shiftedBy(float(elapsed))
+            density = model.getDensity(date, Vector3D(*r), FramesFactory.getGCRF())
+            rows.append([elapsed, *r, density])
+        result.append({"activity": activity, "rows": rows})
+    return result
+
+
+def propagate(
+    output: str,
+    drag: bool,
+    solar: bool,
+    gravity: bool = False,
+    activity: tuple[float, float, float] | None = None,
+) -> None:
     """Propagar las órbitas con J2 y, si se pide, las demás fuerzas.
 
-    Orekit admite una sola capa exponencial: se usa la de la altitud inicial.
+    El arrastre usa NRLMSISE-00 si se da la actividad solar. Si no, usa una capa
+    exponencial, la de la altitud inicial, porque Orekit solo admite una.
     """
     from org.hipparchus.geometry.euclidean.threed import Vector3D
     from org.hipparchus.ode.nonstiff import DormandPrince853Integrator
@@ -165,8 +239,12 @@ def propagate(output: str, drag: bool, solar: bool, gravity: bool = False) -> No
         layer = next(layer for layer in VALLADO_LAYERS if layer.base == altitude)
         if drag:
             shape = OneAxisEllipsoid(R_EARTH, FLATTENING, itrf)
-            atmosphere = SimpleExponentialAtmosphere(
-                shape, layer.density, layer.base, layer.scale
+            atmosphere = (
+                nrlmsise(activity)
+                if activity
+                else SimpleExponentialAtmosphere(
+                    shape, layer.density, layer.base, layer.scale
+                )
             )
             propagator.addForceModel(
                 DragForce(atmosphere, IsotropicDrag(AREA, DRAG_COEFFICIENT))
@@ -198,9 +276,9 @@ def propagate(output: str, drag: bool, solar: bool, gravity: bool = False) -> No
                 ]
             )
         case: dict[str, Any] = {"name": name, "initial": y0, "hourly": states}
-        if drag:
+        if drag and not activity:
             case["layer"] = list(layer)
-        elif not gravity:
+        elif not drag and not gravity:
             case |= {"hourly_itrf": fixed, "hourly_elements": elements}
         cases.append(case)
     data: dict[str, Any] = {"source": orekit_setup.SOURCE, "start": START}
@@ -210,6 +288,8 @@ def propagate(output: str, drag: bool, solar: bool, gravity: bool = False) -> No
         data |= {"mass": MASS, "area": AREA, "coefficient": DRAG_COEFFICIENT}
     if solar:
         data["solar_coefficient"] = SOLAR_COEFFICIENT
+    if activity:
+        data |= {"activity": activity, "points": density_points()}
     data["cases"] = cases
     (DATA / output).write_text(
         json.dumps(data, indent=1, ensure_ascii=False) + "\n",
