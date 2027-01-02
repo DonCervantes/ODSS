@@ -24,6 +24,12 @@ from odss.core.constants import (
 )
 from odss.models.atmosphere import VALLADO_LAYERS
 from odss.models.ephemeris import moon_state, sun_state
+from odss.models.geopotential import (
+    MAX_DEGREE,
+    MODEL_MU,
+    MODEL_RADIUS,
+    coefficients,
+)
 
 DATA = orekit_setup.ROOT / "tests/data"
 MASS, AREA, DRAG_COEFFICIENT, SOLAR_COEFFICIENT = 4.0, 0.03, 2.2, 1.5
@@ -57,6 +63,7 @@ def main() -> None:
     orekit_setup.start()
     propagate("orekit_j2_orbits.json", drag=False, solar=False)
     propagate("orekit_drag_orbits.json", drag=True, solar=False)
+    propagate("orekit_gravity_orbits.json", drag=False, solar=False, gravity=True)
     propagate("orekit_full_orbits.json", drag=True, solar=True)
 
 
@@ -87,8 +94,25 @@ def body_provider(state: Callable[[float], Any]) -> Any:
     return Provider()
 
 
-def propagate(output: str, drag: bool, solar: bool) -> None:
-    """Propagar las órbitas con J2 y, si se pide, arrastre, SRP, Sol y Luna.
+def gravity_model() -> Any:
+    """Dar a Orekit los coeficientes de ODSS, sin J2, que se añade aparte."""
+    from org.orekit.forces.gravity import HolmesFeatherstoneAttractionModel
+    from org.orekit.forces.gravity.potential import GravityFieldFactory, TideSystem
+
+    cosines, sines = (
+        [[0.0] * (n + 1) for n in range(MAX_DEGREE + 1)] for _ in range(2)
+    )
+    for n, m, c, s in coefficients():
+        if (n, m) != (2, 0):
+            cosines[n][m], sines[n][m] = c, s
+    provider = GravityFieldFactory.getNormalizedProvider(
+        MODEL_RADIUS, MODEL_MU, TideSystem.TIDE_FREE, cosines, sines
+    )
+    return HolmesFeatherstoneAttractionModel(orekit_setup.itrf(), provider)
+
+
+def propagate(output: str, drag: bool, solar: bool, gravity: bool = False) -> None:
+    """Propagar las órbitas con J2 y, si se pide, las demás fuerzas.
 
     Orekit admite una sola capa exponencial: se usa la de la altitud inicial.
     """
@@ -134,6 +158,8 @@ def propagate(output: str, drag: bool, solar: bool) -> None:
         propagator.setOrbitType(OrbitType.CARTESIAN)
         propagator.setMu(MU_EARTH)
         propagator.addForceModel(J2OnlyPerturbation(MU_EARTH, R_EARTH, J2, itrf))
+        if gravity:
+            propagator.addForceModel(gravity_model())
         initial = SpacecraftState(CartesianOrbit(pv, gcrf, start, MU_EARTH))
         propagator.setInitialState(initial.withMass(MASS))
         layer = next(layer for layer in VALLADO_LAYERS if layer.base == altitude)
@@ -174,10 +200,12 @@ def propagate(output: str, drag: bool, solar: bool) -> None:
         case: dict[str, Any] = {"name": name, "initial": y0, "hourly": states}
         if drag:
             case["layer"] = list(layer)
-        else:
+        elif not gravity:
             case |= {"hourly_itrf": fixed, "hourly_elements": elements}
         cases.append(case)
     data: dict[str, Any] = {"source": orekit_setup.SOURCE, "start": START}
+    if gravity:
+        data["degree"] = MAX_DEGREE
     if drag:
         data |= {"mass": MASS, "area": AREA, "coefficient": DRAG_COEFFICIENT}
     if solar:

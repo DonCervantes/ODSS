@@ -62,6 +62,7 @@ def summary_report(results: Results) -> Report:
             )
         )
     forces = scenario.get("fuerzas", {})
+    names = {True: "sí", False: "no"}
     return Report(
         title="Resumen de la simulación",
         summary="Órbita y rotación del satélite durante la simulación.",
@@ -87,7 +88,7 @@ def summary_report(results: Results) -> Report:
                 [scenario["simulacion"]["salida_s"]], "s"
             ),
             "Fuerzas": ", ".join(
-                f"{name} {'sí' if active else 'no'}" for name, active in forces.items()
+                f"{name} {names.get(value, value)}" for name, value in forces.items()
             )
             or "gravedad central y J2",
             "Semilla": str(results.attributes["seed"]),

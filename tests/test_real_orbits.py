@@ -18,13 +18,13 @@ from odss.core.eop import bundled_eop
 from odss.core.frames import gcrf_to_itrf_state
 from odss.core.time import tt_from_utc
 from odss.io.reports import write_report
+from odss.models.geopotential import MAX_DEGREE
 from odss.validation.real_orbits import (
     TYPICAL_BALLISTIC,
     Arc,
     RealOrbit,
     compare,
     drag_effect,
-    fit_initial_state,
     orbital_components,
     overlap_differences,
     parse_sp3,
@@ -155,41 +155,32 @@ def test_an_orbit_of_odss_matches_itself(tmp_path: Path) -> None:
     comparison = compare(orbit)
     assert np.max(comparison.distance) < 1.0
     assert np.max(comparison.plane) < 0.1
-    assert comparison.fitted is not None
-    assert np.max(comparison.fitted) < 1.0
-
-
-def test_fit_recovers_the_initial_state() -> None:
-    arc = simulated_arc(0.0, 40)
-    wrong = arc.states.copy()
-    wrong[0] += [30.0, -20.0, 10.0, 0.02, 0.03, -0.01]
-    orbit = RealOrbit("Spire", "x", (Arc(arc.t, wrong),), TYPICAL_BALLISTIC)
-    error = fit_initial_state(orbit) - Y0
-    assert np.linalg.norm(error[:3]) < 5.0
-    assert np.linalg.norm(error[3:]) < 5e-3
+    # Con otra gravedad, la misma órbita se aparta.
+    assert np.max(compare(orbit, degree=4).distance) > 100.0
 
 
 def test_report_with_both_sources(tmp_path: Path) -> None:
     duration = 7200.0
     end = T0 + duration
-    final = propagate(60.0, T0, Y0, duration)(np.array([end]))[0]
+    final = propagate(60.0, T0, Y0, duration, MAX_DEGREE)(np.array([end]))[0]
     files = write_planet(tmp_path, final, duration)
     planet = read_planet(*files)
     assert [(o.name, o.ballistic) for o in planet] == [("24aa", 60.0)]
     spire = RealOrbit("Spire", "126", (simulated_arc(0.0, 20),), TYPICAL_BALLISTIC)
 
-    comparisons = [compare(orbit) for orbit in (spire, *planet)]
-    assert comparisons[1].fitted is None
-    assert comparisons[1].distance[-1] < 0.01
+    simple = [compare(orbit) for orbit in (spire, *planet)]
+    full = [compare(orbit, degree=MAX_DEGREE) for orbit in (spire, *planet)]
+    assert simple[0].distance[-1] < 0.01 < simple[1].distance[-1]
+    assert full[1].distance[-1] < 0.01 < full[0].distance[-1]
     drag = drag_effect(planet, factors=(0.0, 3.0), workers=1)
     behind, ahead = (float(row[1].replace(",", ".")) for row in drag.rows)
     # Más arrastre baja la órbita y adelanta el satélite.
     assert behind < 0.0 < ahead
     assert ahead == pytest.approx(-2.0 * behind, rel=0.1)
 
-    report = real_orbit_report(comparisons, drag, files)
+    report = real_orbit_report(simple, full, drag, files)
     write_report(report, tmp_path / "reales.md")
-    assert [criterion.passed for criterion in report.criteria] == [True, True]
+    assert [criterion.passed for criterion in report.criteria] == [True] * 4
 
 
 def test_only_altitudes_within_the_requirement() -> None:

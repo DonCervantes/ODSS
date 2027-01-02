@@ -23,6 +23,7 @@ anomalia_verdadera_deg = 0.0   # Opcional.
 
 [fuerzas]                      # Sección opcional.
 j2 = true
+grado_gravedad = 2             # Opcional. Con 2, solo J2. Hasta 20, añade más términos.
 arrastre = true                # Por defecto false.
 presion_solar = true           # Por defecto false.
 gravedad_sol = true            # Por defecto false.
