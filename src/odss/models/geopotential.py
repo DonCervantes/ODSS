@@ -1,4 +1,23 @@
-"""Términos de la gravedad terrestre que completan a J2, con los coeficientes EGM96."""
+"""Términos de la gravedad terrestre que completan a J2, con los coeficientes EGM96.
+
+Notes
+-----
+``U = (μ/r) Σ (R/r)ⁿ Pₙₘ(sen φ) (Cₙₘ cos mλ + Sₙₘ sen mλ)``. ``P``, ``C`` y ``S``
+tienen normalización completa. La aceleración es el gradiente de ``U`` en los ejes de
+la Tierra.
+
+Supuestos:
+
+- los coeficientes son constantes: se omiten las mareas y los cambios lentos de la
+  gravedad;
+- los grados mayores que `MAX_DEGREE` se omiten;
+- en cada intervalo, la Tierra gira con velocidad constante alrededor de un polo fijo.
+
+References
+----------
+- Montenbruck y Gill (2000), *Satellite Orbits*, capítulo 3.
+- Lemoine et al. (1998), EGM96, NASA/TP-1998-206861.
+"""
 
 import math
 from dataclasses import dataclass
@@ -49,10 +68,6 @@ class Geopotential:
     Cada función de Legendre se guarda como un polinomio en z/r, multiplicado por
     sus coeficientes. Así, una evaluación son unos pocos productos de matrices. Con
     grados mucho mayores que 20, esos polinomios perderían precisión.
-
-    References
-    ----------
-    Montenbruck y Gill (2000), capítulo 3. Lemoine et al. (1998), EGM96.
     """
 
     degree: int

@@ -106,7 +106,7 @@ Es suficiente para el uso previsto, pero no para apuntar una antena de haz estre
 | REQ-COM-002 | VAL-COM-02 | Cumple |
 | NFR-001 | BM-01 | Cumple con los modelos por defecto. No se cumple si se usan a la vez la gravedad de grado 20, NRLMSISE-00 y el control B-dot cada segundo |
 | NFR-002 | Cobertura de 99 % en la integración continua | Cumple |
-| NFR-003 | La integración continua exige documentar cada función pública | Falta una revisión de supuestos y referencias, módulo por módulo |
+| NFR-003 | `test_package.py::test_models_state_their_assumptions_and_references` | Cumple: cada módulo con un modelo indica sus ecuaciones, sus supuestos y sus referencias |
 | NFR-004 | Ruff y mypy en la integración continua | Cumple |
 
 ## 6. Dominio comprobado
@@ -189,7 +189,7 @@ La norma valora cada factor de 0 a 4. El nivel 0 significa que no hay evidencia 
 **Para la persona autora**
 
 - [ ] Añadir las personas responsables y su formación y experiencia, que la norma pide incluir.
-- [ ] Revisar los supuestos y las referencias de cada módulo (NFR-003).
+- [ ] Comprobar en los libros y artículos las referencias de cada módulo (NFR-003). Algunas solo se han comprobado por su ficha o su índice.
 
 **Trabajo que aumentaría la credibilidad**
 

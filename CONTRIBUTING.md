@@ -21,6 +21,6 @@ uv run mkdocs build --strict
 
 - Identificadores en inglés; docstrings y documentación en español.
 - Unidades SI y ángulos en radianes. Los grados solo aparecen en entradas de usuario y reportes.
-- Cada modelo físico documenta su ecuación, sus supuestos y su referencia (NFR-003).
+- Cada modelo físico documenta su ecuación, sus supuestos y su referencia (NFR-003), en las secciones `Notes` y `References` de su módulo.
 - Cada modelo se prueba contra una solución analítica o una referencia independiente, no contra su propia salida.
 - Si el código y las especificaciones difieren, se corrige uno de los dos en el mismo pull request.

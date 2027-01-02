@@ -1,4 +1,21 @@
-"""Temperatura del satélite."""
+"""Temperatura del satélite.
+
+Notes
+-----
+En cada intervalo integra el balance de `odss.models.thermal` con el calor externo
+promedio de sus extremos. El del Sol se multiplica por la fracción iluminada.
+
+Supuestos:
+
+- el calor externo cambia de forma casi lineal en cada intervalo, y el interno es
+  constante;
+- la temperatura no afecta a los demás subsistemas: no enciende calentadores ni cambia
+  la eficiencia de los paneles.
+
+References
+----------
+Las de `odss.models.thermal`.
+"""
 
 from dataclasses import dataclass, field
 

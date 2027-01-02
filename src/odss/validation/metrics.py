@@ -1,4 +1,19 @@
-"""Métricas de error de las especificaciones, sección 6.8."""
+"""Métricas de error de las especificaciones, sección 6.8.
+
+Notes
+-----
+``rms = √(Σ e² / N)``. El error de actitud es el ángulo de la rotación entre las dos
+actitudes.
+
+Supuestos:
+
+- las dos series tienen los mismos instantes y están en el mismo marco.
+
+References
+----------
+Markley y Crassidis (2014), *Fundamentals of Spacecraft Attitude Determination
+and Control*, capítulo 2.
+"""
 
 from dataclasses import dataclass
 

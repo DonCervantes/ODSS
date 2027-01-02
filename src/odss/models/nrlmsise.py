@@ -1,4 +1,21 @@
-"""Atmósfera NRLMSISE-00, que depende de la actividad solar y geomagnética."""
+"""Atmósfera NRLMSISE-00, que depende de la actividad solar y geomagnética.
+
+Notes
+-----
+Suma la densidad de cada gas, que sale de un perfil de temperatura y del equilibrio
+difusivo. Sus coeficientes se ajustaron a mediciones.
+
+Supuestos:
+
+- la actividad solar y geomagnética no cambia durante la simulación. Se usa el Ap del
+  día, y no los índices de cada 3 horas;
+- solo cubre altitudes mayores a 72,5 km.
+
+References
+----------
+Picone et al. (2002), *NRLMSISE-00 empirical model of the atmosphere*,
+doi:10.1029/2002JA009430.
+"""
 
 import math
 from collections.abc import Callable, Sequence
@@ -98,11 +115,6 @@ class Nrlmsise00:
     multiplicadas por polinomios en el seno de la latitud. Los polinomios solo
     cambian con el día, así que se guardan, y una evaluación es un producto de
     matrices.
-
-    References
-    ----------
-    Picone et al. (2002), *NRLMSISE-00 empirical model of the atmosphere*,
-    doi:10.1029/2002JA009430.
     """
 
     f107: float

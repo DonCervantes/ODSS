@@ -1,4 +1,21 @@
-"""Transformaciones entre marcos de referencia."""
+"""Transformaciones entre marcos de referencia.
+
+Notes
+-----
+``r_GCRF = Q R W r_ITRF``: ``Q`` es la precesión y nutación, ``R`` el giro de la Tierra
+y ``W`` el movimiento polar.
+
+Supuestos:
+
+- la velocidad solo incluye el giro de la Tierra. La derivada de la precesión y la
+  nutación, menor a 0,1 mm/s en órbita baja, se omite.
+
+References
+----------
+- IERS Conventions (2010), nota técnica 36, capítulo 5.
+- Vallado, Crawford, Hujsak y Kelso (2006), *Revisiting Spacetrack Report #3*, AIAA
+  2006-6753, apéndice C: TEME.
+"""
 
 import math
 from functools import lru_cache

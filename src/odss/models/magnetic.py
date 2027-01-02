@@ -1,4 +1,23 @@
-"""Campo magnético terrestre y actuador magnético."""
+"""Campo magnético terrestre y actuador magnético.
+
+Notes
+-----
+Campo: ``B = (R/r)³ [3 (g · u) u - g]``, con el dipolo ``g`` y la dirección
+``u = r / |r|``. Par del actuador: ``τ = m × B``.
+
+Supuestos:
+
+- el campo es el de un dipolo en el centro de la Tierra, con los términos de grado 1
+  de IGRF-14. En órbita baja difiere del IGRF completo 25 % en promedio y hasta 67 %;
+- los coeficientes son los de 2025, y la actividad solar no los altera;
+- el actuador no tiene histéresis.
+
+References
+----------
+- IAGA (2024), *International Geomagnetic Reference Field*, 14.ª generación.
+- Markley y Crassidis (2014), *Fundamentals of Spacecraft Attitude Determination
+  and Control*, capítulo 11.
+"""
 
 import math
 

@@ -1,4 +1,22 @@
-"""Balance del enlace de radio entre el satélite y una estación."""
+"""Balance del enlace de radio entre el satélite y una estación.
+
+Notes
+-----
+En decibelios, ``C/N0 = EIRP - L_fs - L + G/T - k`` y ``Eb/N0 = C/N0 - R_b``. La
+pérdida en espacio libre es ``L_fs = (4π d f / c)²``.
+
+Supuestos:
+
+- la antena del satélite radia igual en todas las direcciones: el enlace no depende de
+  la actitud;
+- las otras pérdidas y la temperatura de ruido son constantes: no cambian con la
+  elevación ni con la lluvia;
+- no hay interferencias, y el receptor compensa el efecto Doppler.
+
+References
+----------
+Wertz y Larson (1999), *Space Mission Analysis and Design*, sección 13.3.
+"""
 
 import math
 from dataclasses import dataclass

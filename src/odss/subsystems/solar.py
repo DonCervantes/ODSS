@@ -1,4 +1,19 @@
-"""Iluminación solar del satélite."""
+"""Iluminación solar del satélite.
+
+Notes
+-----
+Publica el vector al Sol en ejes del cuerpo y la fracción iluminada del intervalo que
+termina, con `odss.models.ephemeris` y `odss.models.srp`.
+
+Supuestos:
+
+- la sombra es un cilindro, sin penumbra;
+- entre dos intervalos, la órbita es kepleriana y el Sol no se mueve.
+
+References
+----------
+Las de `odss.models.ephemeris` y `odss.models.srp`.
+"""
 
 from dataclasses import dataclass, field
 

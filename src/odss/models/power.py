@@ -1,4 +1,23 @@
-"""Paneles solares y batería."""
+"""Paneles solares y batería.
+
+Notes
+-----
+Panel: ``P = η A G (1 ua / d)² cos θ``. Batería: al cargar con una energía ``E`` guarda
+``η_c E``, y para entregar ``E`` gasta ``E / η_d``.
+
+Supuestos:
+
+- las eficiencias son constantes: no dependen de la temperatura, la corriente ni el
+  envejecimiento;
+- cada panel trabaja en su punto de máxima potencia;
+- la batería no limita la potencia de carga ni la de descarga, y su voltaje no se
+  calcula.
+
+References
+----------
+- Wertz y Larson (1999), *Space Mission Analysis and Design*, sección 11.4.
+- Patel (2004), *Spacecraft Power Systems*.
+"""
 
 import math
 from dataclasses import dataclass

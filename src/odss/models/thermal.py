@@ -1,4 +1,23 @@
-"""Balance térmico de una red de nodos."""
+"""Balance térmico de una red de nodos.
+
+Notes
+-----
+En cada nodo,
+``C dT/dt = Q_sol + Q_albedo + Q_infrarrojo + Q_interno + Σ G (T_j - T) - ε σ A T⁴``.
+
+Supuestos:
+
+- cada nodo tiene una sola temperatura, y sus propiedades no cambian con ella;
+- las superficies son grises y no intercambian radiación entre ellas. El espacio está a
+  0 K;
+- el albedo y el infrarrojo de la Tierra son iguales en toda su superficie. El calor
+  del albedo es proporcional al coseno del ángulo del Sol en el punto bajo el satélite.
+
+References
+----------
+- Gilmore (2002), *Spacecraft Thermal Control Handbook*, capítulos 2 y 15.
+- Wertz y Larson (1999), *Space Mission Analysis and Design*, sección 11.5.
+"""
 
 import math
 from dataclasses import dataclass, field

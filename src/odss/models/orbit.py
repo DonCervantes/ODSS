@@ -1,4 +1,22 @@
-"""Dinámica orbital como componente del planificador."""
+"""Dinámica orbital como componente del planificador.
+
+Notes
+-----
+``d²r/dt²`` es la suma de las aceleraciones de los modelos activos, y se integra
+directamente (método de Cowell).
+
+Supuestos:
+
+- el satélite es un punto de masa constante, sin maniobras;
+- en cada intervalo, el polo terrestre está fijo, el Sol y la Luna avanzan en línea
+  recta, y la presión solar se multiplica por la fracción iluminada;
+- se omiten las mareas, la relatividad y la presión de la luz que refleja la Tierra.
+
+References
+----------
+- Montenbruck y Gill (2000), *Satellite Orbits*, capítulo 3.
+- Vallado (2013), *Fundamentals of Astrodynamics and Applications*, capítulo 8.
+"""
 
 import math
 from collections.abc import Iterable

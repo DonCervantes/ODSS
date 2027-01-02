@@ -3,6 +3,21 @@
 El paquete incluye la serie EOP 20 C04 de 2024 y 2025, para que las
 simulaciones sean reproducibles y no dependan de la red. Para otras fechas se
 puede cargar un archivo del IERS con el mismo formato.
+
+Notes
+-----
+Cada valor sale de un polinomio de Lagrange con los cuatro días más cercanos.
+
+Supuestos:
+
+- se omiten las variaciones de menos de un día por mareas oceánicas, que equivalen a
+  unos centímetros en la superficie terrestre;
+- no se extrapola: una fecha fuera de la serie es un error.
+
+References
+----------
+- IERS, serie EOP 20 C04.
+- IERS Conventions (2010), nota técnica 36, capítulos 5 y 8.
 """
 
 import hashlib
@@ -49,10 +64,7 @@ class EopValues:
 class EopTable:
     """Serie diaria de EOP con interpolación.
 
-    Interpola con el polinomio de Lagrange de los cuatro días más cercanos. UT1
-    se interpola como UT1-TAI, que es continua en los segundos intercalares. No
-    incluye las variaciones subdiarias por mareas oceánicas, que equivalen a
-    unos centímetros en la superficie terrestre.
+    UT1 se interpola como UT1-TAI, que es continua en los segundos intercalares.
 
     Attributes
     ----------

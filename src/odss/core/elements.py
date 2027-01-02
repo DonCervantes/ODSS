@@ -1,4 +1,21 @@
-"""Elementos orbitales clásicos."""
+"""Elementos orbitales clásicos.
+
+Notes
+-----
+Describen la órbita kepleriana con la misma posición y velocidad que el satélite.
+
+Supuestos:
+
+- la órbita es una elipse;
+- solo actúa la gravedad central. Con perturbaciones, los elementos cambian con el
+  tiempo.
+
+References
+----------
+- Vallado (2013), *Fundamentals of Astrodynamics and Applications*, algoritmos 9 y 10.
+- Battin (1999), *An Introduction to the Mathematics and Methods of Astrodynamics*,
+  sección 4.3.
+"""
 
 import math
 from dataclasses import dataclass
