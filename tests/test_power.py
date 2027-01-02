@@ -1,19 +1,9 @@
-"""Paneles, batería y balance de energía (VAL-EPS-01 y REQ-EPS-002)."""
+"""Paneles, batería y balance de energía (REQ-EPS-002)."""
 
 import math
 
-import circular_orbit
 import numpy as np
 import pytest
-from circular_orbit import (
-    IRRADIANCE,
-    PERIOD,
-    SIDE,
-    SUN,
-    T0,
-    half_shadow,
-    orbit_normal,
-)
 
 from odss.core.bus import Bus
 from odss.core.constants import AU
@@ -21,6 +11,8 @@ from odss.core.messages import Array, EnergyBalance, OperatingMode, PowerState
 from odss.models.power import Battery, SolarPanel
 from odss.subsystems.eps import PowerSystem
 from odss.subsystems.solar import SolarEnvironment
+from odss.validation import circular
+from odss.validation.circular import IRRADIANCE, PERIOD, SIDE, SUN, T0, orbit_normal
 
 BATTERY = Battery(100e3, 20e3, 0.9, 0.8)
 
@@ -39,7 +31,7 @@ def simulate(
     def record(_: float, bus: Bus) -> None:
         rows.append((bus.latest(PowerState), bus.latest(EnergyBalance)))
 
-    circular_orbit.simulate(
+    circular.simulate(
         [SolarEnvironment(), system],
         normal,
         steps,
@@ -49,22 +41,6 @@ def simulate(
         duration=duration,
     )
     return rows
-
-
-@pytest.mark.parametrize("beta", [0.0, 40.0, 80.0])
-@pytest.mark.parametrize("incidence", [0.0, 60.0, 120.0])
-def test_energy_of_one_orbit_matches_the_manual_calculation(
-    beta: float, incidence: float
-) -> None:
-    """VAL-EPS-01: potencia constante por el tiempo iluminado."""
-    normal, tilt = orbit_normal(beta), math.radians(incidence)
-    x, y, z = math.cos(tilt) * SUN + math.sin(tilt) * SIDE
-    system = PowerSystem([SolarPanel((x, y, z), 0.02, 0.3)], BATTERY, 50e3, [0.0])
-    rows = simulate(system, normal, steps=93)
-    power = 0.3 * 0.02 * IRRADIANCE * max(0.0, math.cos(tilt))
-    expected = power * PERIOD * (1.0 - half_shadow(normal) / math.pi)
-    assert rows[-1][1].generated == pytest.approx(expected, rel=2e-3, abs=1e-6)
-    assert max(state.p_gen for state, _ in rows) == pytest.approx(power, rel=2e-3)
 
 
 @pytest.mark.parametrize(("degrees", "error"), [(15.0, 0.01), (45.0, 0.06)])

@@ -9,17 +9,12 @@ from typing import Any
 import numpy as np
 import pytest
 
-from odss.core.bus import Bus
 from odss.core.constants import OMEGA_EARTH, R_EARTH
 from odss.core.eop import bundled_eop
 from odss.core.frames import gcrf_to_itrf_matrix
-from odss.core.integrators import DOP853, Array
-from odss.core.messages import OrbitState
-from odss.core.scheduler import Simulation
 from odss.core.time import tt_from_utc
 from odss.models.drag import Drag
 from odss.models.nrlmsise import LOWEST_ALTITUDE, Nrlmsise00
-from odss.models.orbit import OrbitDynamics
 
 OREKIT = json.loads(
     (Path(__file__).parent / "data" / "orekit_nrlmsise_orbits.json").read_text("utf-8")
@@ -131,31 +126,6 @@ def test_density_matches_orekit(group: dict[str, Any]) -> None:
         ours.append(field(np.array(r), 0.0))
         theirs.append(density)
     np.testing.assert_allclose(ours, theirs, rtol=3e-5)
-
-
-@pytest.mark.parametrize("case", OREKIT["cases"], ids=lambda case: case["name"])
-def test_matches_orekit_for_24_hours(case: dict[str, Any]) -> None:
-    rows: list[Array] = []
-
-    def record(t: float, bus: Bus) -> None:
-        orbit = bus.latest(OrbitState)
-        rows.append(np.concatenate((orbit.r_eci, orbit.v_eci)))
-
-    atmosphere = Nrlmsise00(*OREKIT["activity"])
-    drag = Drag(OREKIT["mass"], OREKIT["area"], OREKIT["coefficient"], atmosphere)
-    Simulation(
-        OrbitDynamics(drag=drag),
-        np.array(case["initial"]),
-        DOP853(1e-10, (1e-8,) * 3 + (1e-12,) * 3, first_step=60.0),
-        [],
-        T0,
-        86400.0,
-        60.0,
-        output_every=60,
-    ).run(record)
-    error = np.array(rows)[1:] - np.array(case["hourly"])
-    assert len(error) == 24
-    assert np.linalg.norm(error[:, :3], axis=1).max() < 0.05
 
 
 def test_density_within_an_interval() -> None:

@@ -39,6 +39,15 @@ tipo = "rk4"
 paso_s = 0.5
 
 """
+DETAILED = """\
+[atmosfera]
+modelo = "nrlmsise00"
+f107_sfu = 150
+ap = 10
+
+[fuerzas]
+grado_gravedad = 20
+"""
 
 
 def cases() -> dict[str, str]:
@@ -53,9 +62,16 @@ def cases() -> dict[str, str]:
     return {
         "Órbita con J2": simple,
         "Órbita con todas las fuerzas": orbit,
+        "Órbita con todas las fuerzas y modelos detallados": detailed(orbit),
         "Todos los subsistemas": complete,
         "Todos los subsistemas y control B-dot": control,
+        "Todos los subsistemas, B-dot y modelos detallados": detailed(control),
     }
+
+
+def detailed(text: str) -> str:
+    """Usar la gravedad de grado 20 y la atmósfera NRLMSISE-00."""
+    return text.replace("[fuerzas]\n", DETAILED)
 
 
 def replace(text: str, old: str, value: str) -> str:
@@ -94,16 +110,17 @@ def benchmark(computer: str, repeats: int) -> Report:
     texts = cases()
     times: dict[str, list[float]] = {}
     steps: dict[str, str] = {}
+    paths: dict[str, Path] = {}
     with TemporaryDirectory() as folder:
         for k, (name, text) in enumerate(texts.items()):
-            path = Path(folder) / f"caso_{k}.toml"
+            path = paths[name] = Path(folder) / f"caso_{k}.toml"
             path.write_text(text, encoding="utf-8")
             steps[name] = f"{load_scenario(path).step:g}"
             times[name] = measure(path, repeats)
         name = "Todos los subsistemas"
         steps[f"`odss run`: {name.lower()} y reportes"] = steps[name]
         times[f"`odss run`: {name.lower()} y reportes"] = measure_command(
-            Path(folder) / "caso_2.toml", repeats
+            paths[name], repeats
         )
     return Report(
         title="Velocidad de la simulación",
@@ -118,6 +135,9 @@ def benchmark(computer: str, repeats: int) -> Report:
             "resultados.",
             f"Cada caso se repite {repeats} veces. No se cuenta una primera ejecución, "
             "que carga las bibliotecas.",
+            "Los modelos detallados son opcionales: la gravedad terrestre hasta grado "
+            "20 y la atmósfera NRLMSISE-00. Los demás casos usan J2 y la atmósfera "
+            "exponencial.",
             "La última fila mide el comando completo: arranque de Python, simulación, "
             "reportes y gráficas.",
         ],

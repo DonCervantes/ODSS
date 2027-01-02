@@ -9,27 +9,21 @@ from typing import Any
 import numpy as np
 import pytest
 
-from odss.core.bus import Bus
 from odss.core.constants import AU, MU_EARTH, MU_MOON, MU_SUN, P_SUN, R_EARTH
 from odss.core.elements import propagate_kepler
 from odss.core.integrators import DOP853
 from odss.core.messages import Array, OrbitState
 from odss.core.scheduler import Simulation
 from odss.core.time import tt_from_utc
-from odss.models.atmosphere import ExponentialAtmosphere, Layer
-from odss.models.drag import Drag
 from odss.models.ephemeris import moon_state, sun_state
-from odss.models.orbit import OrbitDynamics
 from odss.models.srp import (
     SolarPressure,
     in_cylindrical_shadow,
     sunlit_fraction,
 )
 from odss.models.third_body import third_body_gravity
+from odss.validation.orekit import same_forces
 
-OREKIT = json.loads(
-    (Path(__file__).parent / "data" / "orekit_full_orbits.json").read_text("utf-8")
-)
 T0 = tt_from_utc(datetime(2025, 3, 1, tzinfo=UTC))
 SUN = np.array([AU, 0.0, 0.0])
 A = R_EARTH + 500e3
@@ -128,42 +122,23 @@ def test_third_body_is_a_tide(state: Any, mu: float) -> None:
     np.testing.assert_array_equal(third_body_gravity(np.zeros(3), body, mu), 0.0)
 
 
-def simulate(case: dict[str, Any], step: float) -> Array:
-    mass, area = OREKIT["mass"], OREKIT["area"]
-    atmosphere = ExponentialAtmosphere((Layer(*case["layer"]),))
-    dynamics = OrbitDynamics(
-        drag=Drag(mass, area, OREKIT["coefficient"], atmosphere),
-        solar_pressure=SolarPressure(mass, area, OREKIT["solar_coefficient"]),
-        sun_gravity=True,
-        moon_gravity=True,
-    )
-    integrator = DOP853(1e-10, (1e-8,) * 3 + (1e-12,) * 3, first_step=step)
-    rows: list[Array] = []
-
-    def record(t: float, bus: Bus) -> None:
-        state = bus.latest(OrbitState)
-        rows.append(np.concatenate((state.r_eci, state.v_eci)))
-
-    every = int(3600 / step)
-    y0 = np.array(case["initial"])
-    Simulation(dynamics, y0, integrator, [], T0, 86400.0, step, output_every=every).run(
-        record
-    )
-    return np.array(rows)[1:]
-
-
-@pytest.mark.parametrize("case", OREKIT["cases"], ids=lambda case: case["name"])
-def test_matches_orekit_for_24_hours_with_every_force(case: dict[str, Any]) -> None:
-    """VAL-ORB-01. La meta es 1 m; aquí se exige 5 cm."""
-    y = simulate(case, 60.0)
-    error = y - np.array(case["hourly"])
-    assert len(error) == 24
-    assert np.max(np.linalg.norm(error[:, :3], axis=1)) < 0.05
-    assert np.max(np.linalg.norm(error[:, 3:], axis=1)) < 5e-5
-
-
 def test_the_control_interval_barely_changes_the_orbit() -> None:
     """La fracción iluminada evita que el error dependa de los cruces de sombra."""
-    case = OREKIT["cases"][0]
-    difference = simulate(case, 300.0) - simulate(case, 60.0)
-    assert np.max(np.linalg.norm(difference[:, :3], axis=1)) < 0.1
+    path = Path(__file__).parent / "data" / "orekit_full_orbits.json"
+    data = json.loads(path.read_text("utf-8"))
+    case = data["cases"][0]
+
+    def final_position(step: float) -> Array:
+        rows: list[Array] = []
+        Simulation(
+            same_forces(data, case),
+            case["initial"],
+            DOP853(1e-10, (1e-8,) * 3 + (1e-12,) * 3, first_step=step),
+            [],
+            T0,
+            86400.0,
+            step,
+        ).run(lambda _, bus: rows.append(bus.latest(OrbitState).r_eci))
+        return rows[-1]
+
+    assert np.linalg.norm(final_position(300.0) - final_position(60.0)) < 0.1

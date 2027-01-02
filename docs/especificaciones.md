@@ -67,6 +67,8 @@ Incluye: PDR (Preliminary Design Review), TDR (Technical Design Review), diagram
 - T-2.3: fórmulas de los ángulos orbitales y convenciones para órbitas circulares y ecuatoriales.
 - T-1.8: escenarios en TOML (D-18), limitados a órbita baja, de 100 a 2000 km.
 - T-1.9: resultados en HDF5 (D-19).
+- T-7.5: reportes de los casos que solo tenían pruebas: [órbita frente a Orekit](validacion/orekit.md) (VAL-ORB-01) y [cálculos manuales](validacion/manuales.md) (VAL-ORB-03, VAL-EPS-01, VAL-THM-01 y VAL-COM-01). Se elimina el paquete `adapters`, que estaba vacío.
+- T-7.6: velocidad medida de nuevo, con la portátil enchufada y también con los modelos opcionales.
 - T-2.11: atmósfera NRLMSISE-00, opcional, con la actividad solar del escenario. Por defecto se usa la exponencial. El reporte de VAL-ORB-05 compara las dos.
 - T-2.10: gravedad terrestre hasta grado 20 con coeficientes EGM96, opcional. Por defecto se usa solo J2. El reporte de VAL-ORB-05 la compara con J2.
 - T-7.9: [comparación con 69 CubeSats reales](validacion/reales.md) de Spire y Planet (VAL-ORB-05). Los datos no están en el repositorio, por su licencia.
@@ -192,7 +194,7 @@ El [documento de verificación y validación](verificacion.md) indica la evidenc
 
 | ID | Requisito | Criterio de verificación | Estado |
 |---|---|---|---|
-| NFR-001 | Una órbita completa de 400 km se simula en menos de 10 s en una computadora de referencia (meta). | Benchmark BM-01. | Medido; falta repetirlo con la portátil enchufada (T-7.6) |
+| NFR-001 | Una órbita completa de 400 km se simula en menos de 10 s en una computadora de referencia (meta). | Benchmark BM-01. | Cumple con los modelos por defecto (T-7.6) |
 | NFR-002 | Cobertura de pruebas unitarias mayor o igual al 80 % en el núcleo. | Reporte de cobertura en CI. | Propuesto |
 | NFR-003 | La documentación de cada módulo público incluye su modelo, sus supuestos y sus referencias. | Revisión de documentación. | Propuesto |
 | NFR-004 | El código pasa un análisis estático de estilo y tipos en cada cambio. | CI. | Propuesto |
@@ -275,8 +277,6 @@ src/odss/
 │   ├── solar.py       # Iluminación solar y sombra
 │   ├── thermal.py     # Nodos térmicos
 │   └── comms.py       # Balance de enlace y visibilidad
-├── adapters/
-│   └── orekit_adapter.py
 ├── io/
 │   ├── results.py     # Resultados en HDF5
 │   ├── passes.py      # Pases sobre cada estación
@@ -286,11 +286,15 @@ src/odss/
 │   ├── energy_report.py   # Energía por órbita
 │   └── thermal_report.py  # Temperaturas y violaciones de sus límites
 ├── validation/
-│   ├── attitude.py    # Casos de actitud frente a Basilisk
+│   ├── orekit.py      # Órbita frente a Orekit
 │   ├── orbit.py       # Precesión del nodo frente a SGP4
 │   ├── events.py      # Sombra y pases frente a GMAT
-│   ├── metrics.py     # RMS, máximo, percentiles
-│   └── compare.py     # Comparadores contra referencias
+│   ├── real_orbits.py     # Órbita frente a satélites reales
+│   ├── attitude.py    # Casos de actitud frente a Basilisk
+│   ├── manual.py      # Sombra, energía, temperatura y enlace frente a cálculos manuales
+│   ├── circular.py    # Órbita circular para los cálculos manuales
+│   ├── sensitivity.py # Sensibilidad a los datos supuestos
+│   └── metrics.py     # RMS, máximo, percentiles
 └── cli.py             # Interfaz de línea de comandos
 ```
 
@@ -455,9 +459,9 @@ flowchart TB
         P[Comunicaciones]
     end
 
-    subgraph ADP[Adaptadores]
-        Q[Adaptador Basilisk]
-        R[Adaptador Orekit]
+    subgraph REF[Referencias externas]
+        Q[Orekit, GMAT, SGP4 y Basilisk]
+        R[Satélites reales]
     end
 
     subgraph OUT[Salida y validación]
@@ -480,8 +484,7 @@ flowchart TB
     S --> T
     S --> U
     V --> U
-    Q <--> M
-    R <--> U
+    Q & R --> V
 ```
 
 ### 5.2 Flujo de un paso de simulación
@@ -899,7 +902,7 @@ $$
 | VAL-COM-02 | Visibilidad de una estación | Orekit o GMAT | Inicio y fin del pase | Menor a 1 s |
 | BM-01 | Rendimiento: una órbita a 400 km | Medición propia | Tiempo de cómputo | < 10 s (meta) |
 
-**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`. En VAL-EPS-01, la energía de una órbita difiere del cálculo manual en 0,01 %, con ángulos beta de 0, 40 y 80 grados. El [reporte de energía](validacion/energia.md) resume cada órbita del escenario de ejemplo y comprueba REQ-EPS-002. En VAL-THM-01, la temperatura de equilibrio difiere de la analítica en 0,05 K como máximo. El factor de vista coincide con su integral numérica. En una placa que apunta a la Tierra, el efecto del albedo coincide con una solución independiente a menos de 1 %. El transitorio de una red de tres nodos coincide con SciPy a 0,001 K. El [reporte de temperatura](validacion/temperatura.md) comprueba REQ-THM-002 en el escenario de ejemplo: con sus valores supuestos, la batería baja de 0 °C y el reporte lo señala. En VAL-COM-02, el inicio y el fin de 49 pases en 24 horas, sobre tres estaciones y con tres órbitas, difieren de los de Orekit en 0,001 s como máximo con salidas cada 60 s. Ambos programas usan solo J2. En VAL-COM-01, la pérdida en espacio libre coincide con la fórmula en decibelios a 0,0001 dB, y el balance completo, con un cálculo manual. El [reporte de enlace](validacion/enlace.md) muestra C/N0, Eb/N0 y margen en cada pase del escenario de ejemplo.
+**Resultados.** El [reporte de actitud](validacion/actitud.md) compara ODSS con Basilisk. Se cumplen VAL-ACT-01 (0,12 °/s al cabo de 2 órbitas) y VAL-ACT-02 (0,017° en una órbita). Los reportes se regeneran con `tools/generate_validation_reports.py`. El [reporte de cálculos manuales](validacion/manuales.md) cubre VAL-ORB-03, VAL-EPS-01, VAL-THM-01 y VAL-COM-01. En VAL-EPS-01, la energía de una órbita difiere del cálculo manual en 0,05 % como máximo, con ángulos beta de 0, 40 y 80 grados. El [reporte de energía](validacion/energia.md) resume cada órbita del escenario de ejemplo y comprueba REQ-EPS-002. En VAL-THM-01, la temperatura de equilibrio difiere de la analítica en 0,05 K como máximo. El factor de vista coincide con su integral numérica. En una placa que apunta a la Tierra, el efecto del albedo coincide con una solución independiente a menos de 1 %. El transitorio de una red de tres nodos coincide con SciPy a 0,001 K. El [reporte de temperatura](validacion/temperatura.md) comprueba REQ-THM-002 en el escenario de ejemplo: con sus valores supuestos, la batería baja de 0 °C y el reporte lo señala. En VAL-COM-02, el inicio y el fin de 49 pases en 24 horas, sobre tres estaciones y con tres órbitas, difieren de los de Orekit en 0,001 s como máximo con salidas cada 60 s. Ambos programas usan solo J2. En VAL-COM-01, la pérdida en espacio libre coincide con la fórmula en decibelios a 0,00002 dB, y el balance completo, con un cálculo manual. El [reporte de enlace](validacion/enlace.md) muestra C/N0, Eb/N0 y margen en cada pase del escenario de ejemplo.
 
 **Reporte de validación:** cada caso produce un reporte con modelo, supuestos, configuración, métricas, gráficas y resultado, con el número de ejecución y la semilla usada. El número de ejecución es una huella de la configuración y las versiones, así que dos ejecuciones iguales tienen el mismo.
 
@@ -1203,8 +1206,9 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 
 **T-7.1 Adaptador de Orekit**
 
-- Descripción: ejecución de un escenario equivalente en Orekit y lectura de sus resultados.
+- Descripción: `tools/generate_orekit_orbits.py` propaga en Orekit las tres órbitas de referencia con cinco combinaciones de fuerzas y guarda la referencia que usan las pruebas.
 - Criterios de aceptación: mismo escenario en ambos simuladores; formato de comparación común.
+- Resultado: el [reporte](validacion/orekit.md) cumple VAL-ORB-01 en las 15 comparaciones, con 1,4 cm de diferencia como máximo en 24 h.
 - Dependencias: T-2.9.
 
 **T-7.2 Adaptador de SGP4**
@@ -1231,13 +1235,14 @@ Los tickets están organizados por épica. Cada uno incluye dependencias y crite
 
 - Descripción: reporte por caso con modelo, supuestos, configuración, métricas y gráficas.
 - Criterios de aceptación: reporte generado de forma automática para cada caso de validación.
+- Resultado: `tools/generate_validation_reports.py` genera todos los reportes salvo dos, que tienen su propio programa: el de satélites reales (`tools/compare_real_orbits.py`), porque hay que descargar los datos, y el de velocidad (`tools/benchmark_orbit.py`), porque depende de la computadora.
 - Dependencias: T-7.4.
 
 **T-7.6 Benchmark BM-01**
 
 - Descripción: medición del tiempo de una órbita a 400 km en una computadora de referencia.
 - Criterios de aceptación: resultado documentado con especificaciones de la computadora (NFR-001).
-- Resultado: el [reporte de velocidad](validacion/velocidad.md) mide desde la órbita sola hasta todos los subsistemas con B-dot cada segundo. Este último caso tiene poco margen: con la portátil sin enchufar, su velocidad varió hasta el doble y en algunas ejecuciones pasó de 10 s.
+- Resultado: el [reporte de velocidad](validacion/velocidad.md) mide desde la órbita sola hasta todos los subsistemas con B-dot cada segundo. Ese último caso tarda 6,3 s con la portátil enchufada. Con batería tardó 8,2 s, y en algunas ejecuciones pasó de 10 s. Si además se usan la gravedad de grado 20 y la atmósfera NRLMSISE-00, que son opcionales, tarda 14 s y no cumple la meta.
 - Dependencias: T-2.9.
 
 **T-7.7 Documento de verificación y validación**

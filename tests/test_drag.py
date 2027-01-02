@@ -1,10 +1,7 @@
 """Pruebas de la atmósfera y del arrastre."""
 
-import json
 import math
 from datetime import UTC, datetime
-from pathlib import Path
-from typing import Any
 
 import erfa
 import numpy as np
@@ -28,9 +25,6 @@ from odss.models.atmosphere import (
 from odss.models.drag import Drag
 from odss.models.orbit import OrbitDynamics, ReentryError
 
-OREKIT = json.loads(
-    (Path(__file__).parent / "data" / "orekit_drag_orbits.json").read_text("utf-8")
-)
 T0 = tt_from_utc(datetime(2025, 3, 1, tzinfo=UTC))
 Z = np.array([0.0, 0.0, 1.0])
 
@@ -127,18 +121,6 @@ def test_decay_rate_matches_the_circular_orbit_formula(sign: int) -> None:
     relative = v - sign * OMEGA_EARTH * a
     expected = -density * ballistic * relative**2 * a**2 * v / MU_EARTH * 86400.0
     assert change == pytest.approx(expected, rel=2e-3)
-
-
-@pytest.mark.parametrize("case", OREKIT["cases"], ids=lambda case: case["name"])
-def test_matches_orekit_for_24_hours(case: dict[str, Any]) -> None:
-    """Mismas fuerzas y misma capa de densidad: menos de 1 cm de diferencia."""
-    atmosphere = ExponentialAtmosphere((Layer(*case["layer"]),))
-    drag = Drag(OREKIT["mass"], OREKIT["area"], OREKIT["coefficient"], atmosphere)
-    y = simulate(OrbitDynamics(drag=drag), np.array(case["initial"]), 86400.0)
-    error = y[1:] - np.array(case["hourly"])
-    assert len(error) == 24
-    assert np.linalg.norm(error[:, :3], axis=1).max() < 0.01
-    assert np.linalg.norm(error[:, 3:], axis=1).max() < 1e-5
 
 
 def test_reentry_stops_the_simulation() -> None:

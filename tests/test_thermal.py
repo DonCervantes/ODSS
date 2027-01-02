@@ -1,20 +1,9 @@
-"""Temperatura de los nodos del satélite (VAL-THM-01)."""
+"""Temperatura de los nodos del satélite."""
 
 import math
 
 import numpy as np
 import pytest
-from circular_orbit import (
-    IRRADIANCE,
-    PERIOD,
-    RADIUS,
-    SIDE,
-    SUN,
-    ascending_node,
-    half_shadow,
-    orbit_normal,
-    simulate,
-)
 from scipy.integrate import solve_ivp
 
 from odss.core.bus import Bus
@@ -30,6 +19,16 @@ from odss.models.thermal import (
 )
 from odss.subsystems.solar import SolarEnvironment
 from odss.subsystems.thermal import ThermalSystem
+from odss.validation.circular import (
+    IRRADIANCE,
+    PERIOD,
+    RADIUS,
+    SIDE,
+    SUN,
+    ascending_node,
+    half_shadow,
+    simulate,
+)
 
 SIGMA = 5.670374419e-8
 NO_EARTH = EarthRadiation(0.0, 0.0)
@@ -70,23 +69,6 @@ def run(
     system = ThermalSystem(network, initial, earth)
     simulate([SolarEnvironment(), system], normal, steps, record, omega=omega)
     return states
-
-
-@pytest.mark.parametrize("initial", [150.0, 400.0])
-@pytest.mark.parametrize(
-    ("tilt", "absorptivity"), [(0.0, 0.7), (60.0, 0.7), (180.0, 0.3)]
-)
-def test_equilibrium_in_sunlight(
-    initial: float, tilt: float, absorptivity: float
-) -> None:
-    """VAL-THM-01: el calor absorbido e interno es igual al radiado."""
-    angle = math.radians(tilt)
-    node = plate(60.0, 3.0, math.cos(angle) * SUN + math.sin(angle) * SIDE)
-    last = run(ThermalNetwork((node,)), (initial,), orbit_normal(80.0), 93)[-1]
-    heat = absorptivity * 0.05 * IRRADIANCE * abs(math.cos(angle)) + 3.0
-    assert last.temperature[0] == pytest.approx((heat / EMISSION) ** 0.25, abs=0.2)
-    assert last.q_radiated[0] == pytest.approx(heat, rel=5e-3)
-    assert last.q_solar[0] + last.q_internal[0] == pytest.approx(heat, rel=5e-3)
 
 
 def test_eclipses_match_an_independent_solution() -> None:

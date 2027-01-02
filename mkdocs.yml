@@ -7,6 +7,8 @@ nav:
   - Especificaciones: especificaciones.md
   - Verificación y validación: verificacion.md
   - Reportes de validación:
+      - Órbita frente a Orekit: validacion/orekit.md
+      - Cálculos manuales: validacion/manuales.md
       - Precesión del nodo: validacion/precesion.md
       - Satélites reales: validacion/reales.md
       - Sombra y pases: validacion/eventos.md

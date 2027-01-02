@@ -1,22 +1,16 @@
 """Pruebas de los términos de la gravedad terrestre que completan a J2."""
 
-import json
 import math
-from datetime import datetime
-from pathlib import Path
-from typing import Any
+from datetime import UTC, datetime
 
 import numpy as np
 import pytest
 from scipy.special import lpmv
 
-from odss.core.bus import Bus
 from odss.core.constants import J2
 from odss.core.eop import bundled_eop
 from odss.core.frames import gcrf_to_itrf_matrix
-from odss.core.integrators import DOP853, Array
-from odss.core.messages import OrbitState
-from odss.core.scheduler import Simulation
+from odss.core.integrators import Array
 from odss.core.time import tt_from_utc
 from odss.models.geopotential import (
     MAX_DEGREE,
@@ -25,12 +19,8 @@ from odss.models.geopotential import (
     Geopotential,
     coefficients,
 )
-from odss.models.orbit import OrbitDynamics
 
-OREKIT = json.loads(
-    (Path(__file__).parent / "data" / "orekit_gravity_orbits.json").read_text("utf-8")
-)
-T0 = tt_from_utc(datetime.fromisoformat(OREKIT["start"]))
+T0 = tt_from_utc(datetime(2025, 3, 1, tzinfo=UTC))
 POSITIONS = [
     np.array([4.2e6, -3.1e6, 4.4e6]),
     np.array([-6.1e6, 2.0e6, -2.3e6]),
@@ -103,29 +93,3 @@ def test_earth_rotation_within_an_interval() -> None:
 def test_degree_out_of_range(degree: int) -> None:
     with pytest.raises(ValueError, match="entre 2 y 20"):
         Geopotential(degree)
-
-
-@pytest.mark.parametrize("case", OREKIT["cases"], ids=lambda case: case["name"])
-def test_matches_orekit_for_24_hours(case: dict[str, Any]) -> None:
-    """VAL-ORB-01 con la gravedad de grado 20. La meta es 1 m; aquí se exige 5 cm."""
-    rows: list[Array] = []
-
-    def record(t: float, bus: Bus) -> None:
-        state = bus.latest(OrbitState)
-        rows.append(np.concatenate((state.r_eci, state.v_eci)))
-
-    integrator = DOP853(1e-10, (1e-8,) * 3 + (1e-12,) * 3, first_step=60.0)
-    Simulation(
-        OrbitDynamics(geopotential=Geopotential(OREKIT["degree"])),
-        np.array(case["initial"]),
-        integrator,
-        [],
-        T0,
-        86400.0,
-        60.0,
-        output_every=60,
-    ).run(record)
-    error = np.array(rows)[1:] - np.array(case["hourly"])
-    assert len(error) == 24
-    assert np.max(np.linalg.norm(error[:, :3], axis=1)) < 0.05
-    assert np.max(np.linalg.norm(error[:, 3:], axis=1)) < 5e-5
