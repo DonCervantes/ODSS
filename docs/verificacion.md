@@ -7,7 +7,8 @@ Este documento reúne el plan, los casos y los resultados que respaldan a ODSS. 
 En resumen:
 
 - **Cumplen todos los casos que tienen límite.** ODSS se comparó con Orekit, SGP4, GMAT y Basilisk, y con soluciones analíticas.
-- **No se ha comparado con datos de un satélite real.** Las referencias son otros programas, casi siempre con las mismas hipótesis físicas. Muestran que los modelos están bien programados, no cuánto se acercan a la realidad.
+- **Solo la órbita se ha comparado con satélites reales:** 69 CubeSats, durante un día. El plano orbital se aparta menos de 0,7 km, pero la posición se aparta hasta 17 km.
+- **La actitud, la energía, la temperatura y el enlace no se han comparado con datos reales.** Sus referencias son otros programas o cálculos, casi siempre con las mismas hipótesis físicas. Muestran que los modelos están bien programados, no cuánto se acercan a la realidad.
 - **Falta una revisión independiente.**
 - **Los resultados dependen de datos supuestos.** El [análisis de sensibilidad](validacion/sensibilidad.md) muestra cuáles importan más.
 
@@ -25,7 +26,7 @@ Las [especificaciones](especificaciones.md) describen las ecuaciones (sección 6
 
 | Simplificación | Consecuencia |
 | --- | --- |
-| La gravedad terrestre solo incluye J2. | Sin J3 ni J4, el plano orbital se aparta entre 0,1 y 0,5 km por día de SGP4. |
+| La gravedad terrestre solo incluye J2. | Sin J3 ni J4, el plano orbital se aparta entre 0,1 y 0,5 km por día de SGP4. Tampoco hay términos que cambien con la longitud. Frente a satélites reales, la posición se aparta varios kilómetros en un día. |
 | La densidad de la atmósfera solo depende de la altitud. | No sigue la actividad solar, que la cambia varias veces a estas altitudes. Es la mayor incertidumbre de la órbita a largo plazo. |
 | La sombra es un cilindro con el radio ecuatorial. | Dura hasta 21 s de más por órbita. El tiempo al Sol baja alrededor de 0,5 %. |
 | El campo magnético es un dipolo. | Difiere del IGRF completo 25 % en promedio y hasta 67 %. Cambia el tiempo de frenado. |
@@ -39,14 +40,16 @@ Las [especificaciones](especificaciones.md) describen las ecuaciones (sección 6
 ## 3. Plan
 
 - **Verificar** es comprobar que los modelos están bien programados. Cada uno se prueba con una solución analítica o una referencia independiente, nunca con su propia salida. La integración continua ejecuta todas las pruebas en cada cambio, en Linux y Windows y con Python 3.11 y 3.13.
-- **Validar** es comprobar que los resultados se parecen a la realidad para el uso previsto. Por ahora solo se hace de forma indirecta, con programas reconocidos.
+- **Validar** es comprobar que los resultados se parecen a la realidad para el uso previsto. La órbita se compara con satélites reales. El resto solo se valida de forma indirecta, con programas reconocidos.
 
 Los criterios están en las [especificaciones](especificaciones.md), sección 7. Casi todos se propusieron antes de programar. Hay dos excepciones, que se concretaron cuando ya había resultados:
 
 - **VAL-ACT-01:** el plazo de 2 órbitas se eligió después de ver que el frenado tardaba menos de una (D-21).
 - **VAL-ORB-02:** el límite de 1 km se eligió después de un primer cálculo. Es la exactitud inicial de un TLE según Vallado et al. (2006).
 
-Las referencias externas se generan con los programas de `tools/` y se guardan en `tests/data/`, de modo que cualquiera puede repetir la comparación.
+En VAL-ORB-05 se usa ese mismo límite. Se fijó antes de descargar los datos de los satélites, junto con la decisión de reportar la posición sin límite.
+
+Las referencias externas se generan con los programas de `tools/` y se guardan en `tests/data/`, de modo que cualquiera puede repetir la comparación. Las órbitas de satélites reales son la excepción: por su licencia no están en el repositorio, y `tools/compare_real_orbits.py` indica de dónde descargarlas.
 
 ## 4. Resultados de los casos
 
@@ -56,6 +59,7 @@ Las referencias externas se generan con los programas de `tools/` y se guardan e
 | VAL-ORB-02 | SGP4, 24 h | 452 m entre planos orbitales | 1 km | Cumple | [Precesión](validacion/precesion.md) |
 | VAL-ORB-03 | Cálculo manual | 0,0008 s en la duración de la sombra | 1 s | Cumple | `test_solar_forces.py::test_shadow_duration_matches_the_hand_calculation` |
 | VAL-ORB-04 | GMAT, sombra cónica | De 4 a 12 s por cruce con una Tierra esférica | Sin límite | Se reporta | [Sombra y pases](validacion/eventos.md) |
+| VAL-ORB-05 | 69 CubeSats de Spire y Planet, hasta 24 h | 687 m entre planos orbitales; 17 km de posición, sin límite | 1 km entre planos | Cumple | [Satélites reales](validacion/reales.md) |
 | VAL-ACT-01 | Basilisk, 2 órbitas | 0,12 °/s al final del frenado | 0,5 °/s | Cumple | [Actitud](validacion/actitud.md) |
 | VAL-ACT-02 | Basilisk, 1 órbita | 0,017° de error máximo | 0,1° | Cumple | [Actitud](validacion/actitud.md) |
 | VAL-EPS-01 | Cálculo manual | 0,01 % en la energía de una órbita | 1 % | Cumple | `test_power.py::test_energy_of_one_orbit_matches_the_manual_calculation` |
@@ -65,6 +69,12 @@ Las referencias externas se generan con los programas de `tools/` y se guardan e
 | BM-01 | Medición propia | 8,2 s en la repetición más lenta | 10 s | Cumple, por repetir | [Velocidad](validacion/velocidad.md) |
 
 Son los resultados más desfavorables de cada caso. Si un reporte se actualiza y difiere de esta tabla, vale el reporte.
+
+**Qué muestran los satélites reales.** Al cabo de un día:
+
+- **Plano orbital:** se aparta 313 m de mediana en los satélites de Planet. En una órbita parecida, no incluir J3 ni J4 aparta a ODSS 284 m de SGP4. Lo más probable es que esa sea la causa principal también aquí. Durante el día, la separación en los de Spire sube y baja cada 12 horas y llega a 687 m. Es lo que se espera de los términos de la gravedad que cambian con la longitud, que ODSS tampoco incluye.
+- **Posición:** la mediana es de unos 6 km a lo largo de la órbita, menos de 1 s de adelanto o retraso. Es aceptable para el uso previsto, pero no para apuntar una antena de haz estrecho ni para evitar colisiones.
+- **Arrastre:** ODSS va 4 km por detrás de media, y 2 km por delante si se triplica el arrastre. Ese día, la atmósfera real parece haber sido entre dos y tres veces más densa que la del modelo. El resto de la diferencia cambia de un satélite a otro, y el arrastre no la explica.
 
 ## 5. Requisitos
 
@@ -103,6 +113,7 @@ Las comparaciones cubren estas condiciones. Fuera de ellas ODSS puede funcionar,
 | Magnitud | Condiciones comprobadas |
 | --- | --- |
 | Órbita | Circular, a 400, 500 y 600 km, con inclinaciones de 10°, 51,6° y 97,4° |
+| Órbita, con satélites reales | De 469 a 572 km, con inclinaciones de 97,5° a 99,4° |
 | Duración | 24 h para la órbita, la sombra y los pases; 2 órbitas para la actitud |
 | Fecha | Las órbitas empiezan el 1 de marzo de 2025 |
 | Ángulo beta | De 0 a 60° en la sombra |
@@ -146,7 +157,7 @@ La norma valora cada factor de 0 a 4. El nivel 0 significa que no hay evidencia 
 | --- | --- | --- | --- |
 | Procedencia de los datos | 1 | 2 | Las constantes tienen fuente publicada. Faltan estimaciones de su incertidumbre. |
 | Verificación | 2 | 2 | Métodos documentados para todos los módulos y errores dentro de los requisitos. |
-| Validación | 1 | 2 | El modelo responde al uso previsto y coincide con otros programas. Para subir de nivel hay que compararlo con mediciones o con modelos más completos, ya validados. |
+| Validación | 1 | 2 | El modelo responde al uso previsto y coincide con otros programas. La órbita también se ha comparado con satélites reales. Para subir de nivel falta hacerlo con los demás subsistemas. |
 | Revisión técnica del desarrollo | 0 | 1 | No hay una revisión registrada de este documento ni de las pruebas. |
 | Gestión del proceso | 1 | 1 | Requisitos, control de versiones e integración continua, sin una aprobación formal. |
 
@@ -180,7 +191,8 @@ La norma valora cada factor de 0 a 4. El nivel 0 significa que no hay evidencia 
 **Trabajo que aumentaría la credibilidad**
 
 - [ ] Variar varios datos a la vez, con intervalos justificados. Subiría la incertidumbre y la robustez de los resultados.
-- [ ] Comparación con datos de un satélite real, como órbitas precisas publicadas. Es la única forma de validar frente a la realidad.
+- [ ] Comparar con datos de un satélite real la actitud, la energía, la temperatura y el enlace.
+- [ ] Repetir la comparación de la órbita en otras fechas, altitudes e inclinaciones.
 - [ ] Datos de un satélite concreto en lugar de valores típicos.
 
 ## 10. Correspondencia con la norma
@@ -201,7 +213,7 @@ NASA-STD-7009B tiene 43 requisitos, numerados M&S. Aquí se indica dónde está 
 | 11, 12, 13 | Supuestos, ecuaciones y límites | Sección 2 y especificaciones, sección 6 | Cubierto |
 | 47, 25 | Guía de uso y preparación de las simulaciones | README, cuaderno y escenarios comentados | Cubierto |
 | 15, 16 | Verificación y su dominio | Secciones 3 a 6 | Cubierto |
-| 17, 18 | Validación y su dominio | Secciones 4 y 6 | Parcial: sin datos reales |
+| 17, 18 | Validación y su dominio | Secciones 4 y 6 | Parcial: solo la órbita tiene datos reales |
 | 19, 21, 28, 29, 33, 34 | Incertidumbre | Sección 7 | Parcial: sin una estimación estadística |
 | 26, 27 | Uso fuera del dominio y mensajes de error | Sección 6; los escenarios no válidos se rechazan con una explicación | Parcial: no avisa al salir del dominio |
 | 30 | Sensibilidad | Sección 7 y [reporte](validacion/sensibilidad.md) | Cubierto |
