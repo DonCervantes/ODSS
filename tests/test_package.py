@@ -14,7 +14,7 @@ def test_version_matches_metadata() -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["config", "core", "models", "subsystems", "adapters", "io", "validation"],
+    ["config", "core", "models", "subsystems", "io", "validation"],
 )
 def test_subpackage_is_importable_and_documented(name: str) -> None:
     module = importlib.import_module(f"odss.{name}")

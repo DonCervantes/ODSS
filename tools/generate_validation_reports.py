@@ -23,7 +23,9 @@ from odss.io.results import Results, load_results, run_to_file
 from odss.io.thermal_report import thermal_report
 from odss.validation.attitude import attitude_report, compare_attitude
 from odss.validation.events import compare_events, events_report
+from odss.validation.manual import compare_manual, manual_report
 from odss.validation.orbit import compare_nodes, node_report
+from odss.validation.orekit import compare_orekit, orekit_report
 from odss.validation.sensitivity import analyze, sensitivity_report
 
 ROOT = Path(__file__).parents[1]
@@ -34,6 +36,17 @@ def attitude() -> Report:
     scenario = load_scenario(ROOT / "escenarios/frenado_bdot_3u.toml")
     reference = ROOT / "tests/data/basilisk_attitude.json"
     return attitude_report(scenario, reference, compare_attitude(scenario, reference))
+
+
+def orekit() -> Report:
+    """Comparar la órbita con Orekit."""
+    folder = ROOT / "tests/data"
+    return orekit_report(folder, compare_orekit(folder))
+
+
+def manual() -> Report:
+    """Comparar cuatro resultados con cálculos manuales."""
+    return manual_report(compare_manual())
 
 
 def precession() -> Report:
@@ -169,6 +182,8 @@ def simulate(name: str) -> Results:
 
 
 REPORTS = {
+    "orekit": orekit,
+    "manuales": manual,
     "actitud": attitude,
     "precesion": precession,
     "eventos": events,

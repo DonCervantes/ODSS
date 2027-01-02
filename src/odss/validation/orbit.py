@@ -77,8 +77,17 @@ class NodeComparison:
         return float(np.polyfit(self.t, self.separation, 1)[0]) * _DAY
 
 
-def propagate(t0: float, y0: Array, step: float, count: int) -> Array:
-    """Propagar con J2 y devolver ``count + 1`` estados, cada ``step`` segundos."""
+def propagate(
+    t0: float,
+    y0: Array,
+    step: float,
+    count: int,
+    dynamics: OrbitDynamics | None = None,
+) -> Array:
+    """Propagar y devolver ``count + 1`` estados, cada ``step`` segundos.
+
+    Si no se indican las fuerzas, usa solo J2.
+    """
     rows: list[Array] = []
 
     def record(t: float, bus: Bus) -> None:
@@ -87,7 +96,7 @@ def propagate(t0: float, y0: Array, step: float, count: int) -> Array:
 
     integrator = DOP853(1e-10, (1e-8,) * 3 + (1e-12,) * 3, first_step=_CONTROL_STEP)
     Simulation(
-        OrbitDynamics(),
+        dynamics or OrbitDynamics(),
         y0,
         integrator,
         [],

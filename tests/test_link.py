@@ -1,4 +1,4 @@
-"""Enlace de radio (VAL-COM-01 y REQ-COM-001)."""
+"""Enlace de radio (REQ-COM-001)."""
 
 import math
 from pathlib import Path
@@ -11,7 +11,7 @@ from odss.io.link_report import link_report
 from odss.io.passes import passes_by_station
 from odss.io.reports import write_report
 from odss.io.results import Results, load_results, run_to_file
-from odss.models.link import Link, Transmitter, free_space_loss
+from odss.models.link import Link, Transmitter
 
 ROOT = Path(__file__).parents[1]
 EXAMPLE = ROOT / "escenarios" / "pases_cu.toml"
@@ -23,18 +23,6 @@ def results(tmp_path_factory: pytest.TempPathFactory) -> Results:
     path = tmp_path_factory.mktemp("enlace") / "enlace.h5"
     run_to_file(load_scenario(EXAMPLE), path)
     return load_results(path)
-
-
-@pytest.mark.parametrize("megahertz", [145.9, 437.0, 2245.0, 8200.0])
-@pytest.mark.parametrize("kilometers", [100.0, 500.0, 2000.0])
-def test_free_space_loss(megahertz: float, kilometers: float) -> None:
-    """VAL-COM-01: forma habitual en decibelios, con km y MHz.
-
-    La constante es 20 log10(4π 10⁹ / 299 792 458) = 32.4478 dB.
-    """
-    expected = 20 * math.log10(kilometers) + 20 * math.log10(megahertz) + 32.4478
-    loss = 10 * math.log10(free_space_loss(1e3 * kilometers, 1e6 * megahertz))
-    assert loss == pytest.approx(expected, abs=1e-4)
 
 
 def test_budget_matches_the_hand_calculation() -> None:

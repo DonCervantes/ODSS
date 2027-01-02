@@ -6,7 +6,8 @@ Este documento reúne el plan, los casos y los resultados que respaldan a ODSS. 
 
 En resumen:
 
-- **Cumplen todos los casos que tienen límite.** ODSS se comparó con Orekit, SGP4, GMAT y Basilisk, y con soluciones analíticas.
+- **Cumplen todos los casos de validación que tienen límite.** ODSS se comparó con Orekit, SGP4, GMAT y Basilisk, y con soluciones analíticas.
+- **La meta de velocidad se cumple con los modelos por defecto.** Una órbita tarda como máximo 6,3 s. Con los modelos más detallados, que son opcionales, y el control B-dot cada segundo, tarda 14 s y no se cumple.
 - **Solo la órbita se ha comparado con satélites reales:** 69 CubeSats, durante un día. Con solo J2, el plano orbital se aparta hasta 0,7 km y la posición hasta 17 km. Con la gravedad hasta grado 20, hasta 0,3 km y 14 km. Si además se usa la atmósfera NRLMSISE-00, la posición se aparta hasta 11 km.
 - **La actitud, la energía, la temperatura y el enlace no se han comparado con datos reales.** Sus referencias son otros programas o cálculos, casi siempre con las mismas hipótesis físicas. Muestran que los modelos están bien programados, no cuánto se acercan a la realidad.
 - **Falta una revisión independiente.**
@@ -55,18 +56,18 @@ Las referencias externas se generan con los programas de `tools/` y se guardan e
 
 | Caso | Referencia | Resultado | Límite | Estado | Evidencia |
 | --- | --- | --- | --- | --- | --- |
-| VAL-ORB-01 | Orekit, mismas fuerzas, 24 h | 0,0096 m de error máximo con J2 y las demás fuerzas; 0,005 m con la gravedad hasta grado 20; 0,014 m con la atmósfera NRLMSISE-00 | 1 m | Cumple | `test_solar_forces.py::test_matches_orekit_for_24_hours_with_every_force`, `test_geopotential.py::test_matches_orekit_for_24_hours`, `test_nrlmsise.py::test_matches_orekit_for_24_hours` |
+| VAL-ORB-01 | Orekit, mismas fuerzas, 24 h | 0,0096 m de error máximo con J2 y las demás fuerzas; 0,005 m con la gravedad hasta grado 20; 0,014 m con la atmósfera NRLMSISE-00 | 1 m | Cumple | [Órbita frente a Orekit](validacion/orekit.md) |
 | VAL-ORB-02 | SGP4, 24 h | 452 m entre planos orbitales | 1 km | Cumple | [Precesión](validacion/precesion.md) |
-| VAL-ORB-03 | Cálculo manual | 0,0008 s en la duración de la sombra | 1 s | Cumple | `test_solar_forces.py::test_shadow_duration_matches_the_hand_calculation` |
+| VAL-ORB-03 | Cálculo manual | 0,0009 s en la duración de la sombra | 1 s | Cumple | [Cálculos manuales](validacion/manuales.md), `test_solar_forces.py::test_shadow_duration_matches_the_hand_calculation` |
 | VAL-ORB-04 | GMAT, sombra cónica | De 4 a 12 s por cruce con una Tierra esférica | Sin límite | Se reporta | [Sombra y pases](validacion/eventos.md) |
 | VAL-ORB-05 | 69 CubeSats de Spire y Planet, hasta 24 h | 687 m entre planos orbitales con solo J2 y 307 m con grado 20; 17 km y 14 km de posición, y 11 km con NRLMSISE-00, sin límite | 1 km entre planos | Cumple | [Satélites reales](validacion/reales.md) |
 | VAL-ACT-01 | Basilisk, 2 órbitas | 0,12 °/s al final del frenado | 0,5 °/s | Cumple | [Actitud](validacion/actitud.md) |
 | VAL-ACT-02 | Basilisk, 1 órbita | 0,017° de error máximo | 0,1° | Cumple | [Actitud](validacion/actitud.md) |
-| VAL-EPS-01 | Cálculo manual | 0,01 % en la energía de una órbita | 1 % | Cumple | `test_power.py::test_energy_of_one_orbit_matches_the_manual_calculation` |
-| VAL-THM-01 | Solución analítica | 0,05 K en la temperatura de equilibrio | 1 K | Cumple | `test_thermal.py::test_equilibrium_in_sunlight` |
-| VAL-COM-01 | Fórmula cerrada | 0,0001 dB en la pérdida en espacio libre | 0,01 dB | Cumple | `test_link.py::test_free_space_loss` |
+| VAL-EPS-01 | Cálculo manual | 0,05 % en la energía de una órbita | 1 % | Cumple | [Cálculos manuales](validacion/manuales.md) |
+| VAL-THM-01 | Solución analítica | 0,05 K en la temperatura de equilibrio | 1 K | Cumple | [Cálculos manuales](validacion/manuales.md) |
+| VAL-COM-01 | Fórmula cerrada | 0,00002 dB en la pérdida en espacio libre | 0,01 dB | Cumple | [Cálculos manuales](validacion/manuales.md) |
 | VAL-COM-02 | Orekit y GMAT, 49 pases | 0,001 s en el inicio y el fin | 1 s | Cumple | [Sombra y pases](validacion/eventos.md), `test_visibility.py::test_passes_match_orekit` |
-| BM-01 | Medición propia | 8,2 s en la repetición más lenta | 10 s | Cumple, por repetir | [Velocidad](validacion/velocidad.md) |
+| BM-01 | Medición propia | 6,3 s en la repetición más lenta con los modelos por defecto; 14 s con los modelos detallados, que son opcionales | 10 s | Cumple con los modelos por defecto | [Velocidad](validacion/velocidad.md) |
 
 Son los resultados más desfavorables de cada caso. Si un reporte se actualiza y difiere de esta tabla, vale el reporte.
 
@@ -103,7 +104,7 @@ Es suficiente para el uso previsto, pero no para apuntar una antena de haz estre
 | REQ-THM-002 | `test_thermal_report.py::test_known_violations_are_found` | Cumple: el simulador avisa. En los ejemplos, la batería baja de 0 °C |
 | REQ-COM-001 | VAL-COM-01, `test_link.py::test_budget_matches_the_hand_calculation` | Cumple |
 | REQ-COM-002 | VAL-COM-02 | Cumple |
-| NFR-001 | BM-01 | Cumple; falta repetir la medición con la computadora enchufada |
+| NFR-001 | BM-01 | Cumple con los modelos por defecto. No se cumple si se usan a la vez la gravedad de grado 20, NRLMSISE-00 y el control B-dot cada segundo |
 | NFR-002 | Cobertura de 99 % en la integración continua | Cumple |
 | NFR-003 | La integración continua exige documentar cada función pública | Falta una revisión de supuestos y referencias, módulo por módulo |
 | NFR-004 | Ruff y mypy en la integración continua | Cumple |
@@ -119,7 +120,7 @@ Las comparaciones cubren estas condiciones. Fuera de ellas ODSS puede funcionar,
 | Atmósfera NRLMSISE-00 | De 100 a 1000 km en cualquier lugar, con F10.7 de 70 a 250 y Ap de 4 a 80, frente a Orekit |
 | Duración | 24 h para la órbita, la sombra y los pases; 2 órbitas para la actitud |
 | Fecha | Las órbitas empiezan el 1 de marzo de 2025 |
-| Ángulo beta | De 0 a 60° en la sombra |
+| Ángulo beta | En la sombra, de 0 a 60° frente a GMAT y de 0 a 75° con un cálculo manual |
 | Frenado | Desde 10 °/s, con la inercia de un 3U |
 | Estaciones | Latitudes de −3° a 78° y elevación mínima de 0 a 10° |
 
@@ -188,7 +189,6 @@ La norma valora cada factor de 0 a 4. El nivel 0 significa que no hay evidencia 
 **Para la persona autora**
 
 - [ ] Añadir las personas responsables y su formación y experiencia, que la norma pide incluir.
-- [ ] Repetir la medición de velocidad con la computadora enchufada.
 - [ ] Revisar los supuestos y las referencias de cada módulo (NFR-003).
 
 **Trabajo que aumentaría la credibilidad**

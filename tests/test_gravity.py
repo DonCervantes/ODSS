@@ -1,10 +1,7 @@
 """Pruebas de la gravedad central y de J2."""
 
-import json
 import math
 from datetime import UTC, datetime
-from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pytest
@@ -20,10 +17,7 @@ from odss.models.orbit import OrbitDynamics
 
 Z = np.array([0.0, 0.0, 1.0])
 ATOL = (1e-8,) * 3 + (1e-12,) * 3
-OREKIT = json.loads(
-    (Path(__file__).parent / "data" / "orekit_j2_orbits.json").read_text("utf-8")
-)
-T0 = tt_from_utc(datetime.fromisoformat(OREKIT["start"]))
+T0 = tt_from_utc(datetime(2025, 3, 1, tzinfo=UTC))
 
 
 def potential(r: Array, pole: Array) -> float:
@@ -135,13 +129,3 @@ def test_dates_without_eop_fail_before_running() -> None:
 def test_wrong_state_size_fails_before_running() -> None:
     with pytest.raises(ValueError, match="forma"):
         Simulation(OrbitDynamics(), [7e6, 0, 0], RK4(60.0), [], T0, 60.0, 60.0)
-
-
-@pytest.mark.parametrize("case", OREKIT["cases"], ids=lambda case: case["name"])
-def test_matches_orekit_for_24_hours(case: dict[str, Any]) -> None:
-    """Mismas fuerzas, constantes y polo: menos de 1 cm de diferencia."""
-    y = simulate(OrbitDynamics(), np.array(case["initial"]), 60.0, 60)
-    error = y[1:] - np.array(case["hourly"])
-    assert len(error) == 24
-    assert np.linalg.norm(error[:, :3], axis=1).max() < 0.01
-    assert np.linalg.norm(error[:, 3:], axis=1).max() < 1e-5
