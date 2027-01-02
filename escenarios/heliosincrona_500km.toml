@@ -37,8 +37,17 @@ area_solar_m2 = 0.039          # Área media, igual que la de arrastre.
 coeficiente_radiacion = 1.5    # Opcional. 1 absorbe toda la luz; 2 la refleja.
 # inercia_kg_m2 = [0.041, 0.042, 0.0067]  # Solo con [actitud]: ver giro_libre_3u.toml.
 
-# Opcional, solo con arrastre: una sola capa exponencial en lugar de la tabla de
-# Vallado. Sirve para probar otra actividad solar.
+# Opcional, solo con arrastre. Sin esta sección se usa la tabla de Vallado, que
+# corresponde a una actividad solar moderada. Hay dos alternativas. La primera es la
+# atmósfera NRLMSISE-00, con la actividad solar que se indique. Valores orientativos
+# de F10.7 y Ap: 70 y 4 con el Sol tranquilo, 150 y 10 moderado, 230 y 20 activo.
+# [atmosfera]
+# modelo = "nrlmsise00"
+# f107_sfu = 150               # Flujo solar del día anterior.
+# f107_medio_sfu = 150         # Opcional: media de 81 días. Por defecto, f107_sfu.
+# ap = 10                      # Índice geomagnético del día.
+#
+# La segunda, una sola capa exponencial:
 # [atmosfera]
 # altitud_base_km = 500
 # densidad_base_kg_m3 = 6.967e-13

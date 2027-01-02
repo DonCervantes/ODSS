@@ -7,7 +7,7 @@ Este documento reúne el plan, los casos y los resultados que respaldan a ODSS. 
 En resumen:
 
 - **Cumplen todos los casos que tienen límite.** ODSS se comparó con Orekit, SGP4, GMAT y Basilisk, y con soluciones analíticas.
-- **Solo la órbita se ha comparado con satélites reales:** 69 CubeSats, durante un día. Con solo J2, el plano orbital se aparta hasta 0,7 km y la posición hasta 17 km. Con la gravedad hasta grado 20, hasta 0,3 km y 14 km.
+- **Solo la órbita se ha comparado con satélites reales:** 69 CubeSats, durante un día. Con solo J2, el plano orbital se aparta hasta 0,7 km y la posición hasta 17 km. Con la gravedad hasta grado 20, hasta 0,3 km y 14 km. Si además se usa la atmósfera NRLMSISE-00, la posición se aparta hasta 11 km.
 - **La actitud, la energía, la temperatura y el enlace no se han comparado con datos reales.** Sus referencias son otros programas o cálculos, casi siempre con las mismas hipótesis físicas. Muestran que los modelos están bien programados, no cuánto se acercan a la realidad.
 - **Falta una revisión independiente.**
 - **Los resultados dependen de datos supuestos.** El [análisis de sensibilidad](validacion/sensibilidad.md) muestra cuáles importan más.
@@ -27,7 +27,7 @@ Las [especificaciones](especificaciones.md) describen las ecuaciones (sección 6
 | Simplificación | Consecuencia |
 | --- | --- |
 | Por defecto, la gravedad terrestre solo incluye J2. | El plano orbital se aparta entre 0,1 y 0,5 km por día de SGP4, y hasta 0,7 km de los satélites reales. Con `grado_gravedad = 20` baja a unos 20 m en la mayoría. No se incluyen las mareas. |
-| La densidad de la atmósfera solo depende de la altitud. | No sigue la actividad solar, que la cambia varias veces a estas altitudes. Es la mayor incertidumbre de la órbita a largo plazo. |
+| Por defecto, la densidad de la atmósfera solo depende de la altitud. | No sigue la actividad solar, que la cambia varias veces a estas altitudes. Con `modelo = "nrlmsise00"` sí la sigue, pero hay que indicar esa actividad, que es constante durante la simulación y no se conoce de antemano. Es la mayor incertidumbre de la órbita a largo plazo. |
 | La sombra es un cilindro con el radio ecuatorial. | Dura hasta 21 s de más por órbita. El tiempo al Sol baja alrededor de 0,5 %. |
 | El campo magnético es un dipolo. | Difiere del IGRF completo 25 % en promedio y hasta 67 %. Cambia el tiempo de frenado. |
 | La rotación no incluye el gradiente de gravedad, el arrastre ni la presión solar. | La actitud sin control solo es fiable a corto plazo. |
@@ -47,7 +47,7 @@ Los criterios están en las [especificaciones](especificaciones.md), sección 7.
 - **VAL-ACT-01:** el plazo de 2 órbitas se eligió después de ver que el frenado tardaba menos de una (D-21).
 - **VAL-ORB-02:** el límite de 1 km se eligió después de un primer cálculo. Es la exactitud inicial de un TLE según Vallado et al. (2006).
 
-En VAL-ORB-05 se usa ese mismo límite. Se fijó antes de descargar los datos de los satélites, junto con la decisión de reportar la posición sin límite. Los términos de la gravedad hasta grado 20 se añadieron después de ver el resultado con solo J2, que ya cumplía.
+En VAL-ORB-05 se usa ese mismo límite. Se fijó antes de descargar los datos de los satélites, junto con la decisión de reportar la posición sin límite. Los términos de la gravedad hasta grado 20 se añadieron después de ver el resultado con solo J2, que ya cumplía. La atmósfera NRLMSISE-00 se añadió después de ver el retraso con la exponencial. En ninguno de los dos casos se ajustó un valor a los datos.
 
 Las referencias externas se generan con los programas de `tools/` y se guardan en `tests/data/`, de modo que cualquiera puede repetir la comparación. Las órbitas de satélites reales son la excepción: por su licencia no están en el repositorio, y `tools/compare_real_orbits.py` indica de dónde descargarlas.
 
@@ -55,11 +55,11 @@ Las referencias externas se generan con los programas de `tools/` y se guardan e
 
 | Caso | Referencia | Resultado | Límite | Estado | Evidencia |
 | --- | --- | --- | --- | --- | --- |
-| VAL-ORB-01 | Orekit, mismas fuerzas, 24 h | 0,0096 m de error máximo con J2 y las demás fuerzas; 0,005 m con la gravedad hasta grado 20 | 1 m | Cumple | `test_solar_forces.py::test_matches_orekit_for_24_hours_with_every_force`, `test_geopotential.py::test_matches_orekit_for_24_hours` |
+| VAL-ORB-01 | Orekit, mismas fuerzas, 24 h | 0,0096 m de error máximo con J2 y las demás fuerzas; 0,005 m con la gravedad hasta grado 20; 0,014 m con la atmósfera NRLMSISE-00 | 1 m | Cumple | `test_solar_forces.py::test_matches_orekit_for_24_hours_with_every_force`, `test_geopotential.py::test_matches_orekit_for_24_hours`, `test_nrlmsise.py::test_matches_orekit_for_24_hours` |
 | VAL-ORB-02 | SGP4, 24 h | 452 m entre planos orbitales | 1 km | Cumple | [Precesión](validacion/precesion.md) |
 | VAL-ORB-03 | Cálculo manual | 0,0008 s en la duración de la sombra | 1 s | Cumple | `test_solar_forces.py::test_shadow_duration_matches_the_hand_calculation` |
 | VAL-ORB-04 | GMAT, sombra cónica | De 4 a 12 s por cruce con una Tierra esférica | Sin límite | Se reporta | [Sombra y pases](validacion/eventos.md) |
-| VAL-ORB-05 | 69 CubeSats de Spire y Planet, hasta 24 h | 687 m entre planos orbitales con solo J2 y 307 m con grado 20; 17 km y 14 km de posición, sin límite | 1 km entre planos | Cumple | [Satélites reales](validacion/reales.md) |
+| VAL-ORB-05 | 69 CubeSats de Spire y Planet, hasta 24 h | 687 m entre planos orbitales con solo J2 y 307 m con grado 20; 17 km y 14 km de posición, y 11 km con NRLMSISE-00, sin límite | 1 km entre planos | Cumple | [Satélites reales](validacion/reales.md) |
 | VAL-ACT-01 | Basilisk, 2 órbitas | 0,12 °/s al final del frenado | 0,5 °/s | Cumple | [Actitud](validacion/actitud.md) |
 | VAL-ACT-02 | Basilisk, 1 órbita | 0,017° de error máximo | 0,1° | Cumple | [Actitud](validacion/actitud.md) |
 | VAL-EPS-01 | Cálculo manual | 0,01 % en la energía de una órbita | 1 % | Cumple | `test_power.py::test_energy_of_one_orbit_matches_the_manual_calculation` |
@@ -73,8 +73,8 @@ Son los resultados más desfavorables de cada caso. Si un reporte se actualiza y
 **Qué muestran los satélites reales.** Al cabo de un día:
 
 - **Plano orbital:** con solo J2 se aparta 313 m de mediana en los satélites de Planet. Con todos los términos de la gravedad hasta grado 20, la mediana baja a 22 m, así que esos términos eran la causa principal. Dos de los 62 satélites siguen apartándose más, 135 y 307 m, y no se sabe por qué.
-- **Posición:** la mediana en los de Planet baja de 6,1 a 2,5 km, un tercio de segundo de retraso. En los de Spire, el máximo es de 14 km.
-- **Arrastre:** es lo que más pesa en lo que queda. ODSS va por detrás de casi todos los satélites, y el retraso medio casi desaparece si el arrastre se multiplica por 1,8. Ese día, la atmósfera real parece haber sido casi el doble de densa que la del modelo.
+- **Posición:** la mediana en los de Planet baja de 6,1 a 2,5 km con esos términos, y a 1,3 km si además se usa la atmósfera NRLMSISE-00: menos de 0,2 s de retraso. En los de Spire, el máximo baja de 17 a 14 y a 11 km.
+- **Arrastre:** es lo que más pesa en lo que queda. Con la atmósfera exponencial, ODSS va por detrás de casi todos los satélites, y el retraso medio casi desaparece si el arrastre se multiplica por 1,8. NRLMSISE-00, con la actividad solar de esas fechas, da un 40 % más de densidad en las órbitas de Planet y reduce el retraso medio a la mitad, de 2,5 a 1,2 km. En lo que falta puede influir que ODSS usa el índice Ap del día, y no los de cada 3 horas, que tienen en cuenta los días anteriores.
 
 Es suficiente para el uso previsto, pero no para apuntar una antena de haz estrecho ni para evitar colisiones.
 
@@ -116,6 +116,7 @@ Las comparaciones cubren estas condiciones. Fuera de ellas ODSS puede funcionar,
 | --- | --- |
 | Órbita | Circular, a 400, 500 y 600 km, con inclinaciones de 10°, 51,6° y 97,4° |
 | Órbita, con satélites reales | De 469 a 572 km, con inclinaciones de 97,5° a 99,4° |
+| Atmósfera NRLMSISE-00 | De 100 a 1000 km en cualquier lugar, con F10.7 de 70 a 250 y Ap de 4 a 80, frente a Orekit |
 | Duración | 24 h para la órbita, la sombra y los pases; 2 órbitas para la actitud |
 | Fecha | Las órbitas empiezan el 1 de marzo de 2025 |
 | Ángulo beta | De 0 a 60° en la sombra |

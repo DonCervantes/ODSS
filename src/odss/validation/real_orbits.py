@@ -10,12 +10,13 @@ import tarfile
 from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
 
+import erfa
 import numpy as np
 from numpy.typing import NDArray
 from scipy.interpolate import CubicHermiteSpline
@@ -27,9 +28,12 @@ from odss.core.frames import itrf_to_gcrf_state
 from odss.core.integrators import DOP853
 from odss.core.messages import OrbitState
 from odss.core.scheduler import Simulation
+from odss.core.time import julian_date_utc
 from odss.io.reports import Chart, Criterion, Report, Series, Table, format_number
+from odss.models.atmosphere import ExponentialAtmosphere
 from odss.models.drag import Drag
 from odss.models.geopotential import MAX_DEGREE, Geopotential
+from odss.models.nrlmsise import Nrlmsise00
 from odss.models.orbit import OrbitDynamics
 from odss.models.srp import SolarPressure
 
@@ -46,6 +50,16 @@ ALTITUDES = (400e3, 600e3)
 
 TYPICAL_BALLISTIC = 4.0 / (2.2 * 0.039)
 """Coeficiente balístico de los escenarios ``mision_*.toml`` [kg/m²]."""
+
+ACTIVITY = {
+    date(2025, 3, 1): Nrlmsise00(f107=157.2, mean_f107=174.2, ap=17.0),
+    date(2025, 3, 2): Nrlmsise00(f107=152.2, mean_f107=173.1, ap=5.0),
+}
+"""Atmósfera con la actividad solar de cada fecha UTC que se compara.
+
+Son el flujo observado el día anterior, su media de 81 días y el Ap del día, del
+archivo ``SpaceWeather-All-v1.2.txt`` que incluye GMAT R2026a.
+"""
 
 _TYPICAL_AREA_TO_MASS = 0.039 / 4.0
 _STEP = 60.0
@@ -208,16 +222,36 @@ def select(orbits: Iterable[RealOrbit]) -> list[RealOrbit]:
     return [orbit for orbit in orbits if low <= orbit.altitude <= high]
 
 
+def solar_activity(orbit: RealOrbit) -> Nrlmsise00:
+    """Elegir la actividad solar del día UTC en que está la mitad de la órbita.
+
+    ODSS la mantiene constante, aunque la órbita medida abarque dos fechas.
+
+    Raises
+    ------
+    ValueError
+        Si ``ACTIVITY`` no incluye esa fecha.
+    """
+    middle = 0.5 * (orbit.arcs[0].t[0] + max(arc.t[-1] for arc in orbit.arcs))
+    year, month, day, _ = erfa.jd2cal(*julian_date_utc(float(middle)))
+    moment = date(int(year), int(month), int(day))
+    if moment not in ACTIVITY:
+        raise ValueError(f"Falta la actividad solar del {moment}")
+    return ACTIVITY[moment]
+
+
 def propagate(
     ballistic: float,
     t0: float,
     y0: Array,
     duration: float,
     degree: int | None = None,
+    atmosphere: ExponentialAtmosphere | Nrlmsise00 | None = None,
 ) -> Callable[[Array], Array]:
     """Propagar con todas las fuerzas y devolver una función de los tiempos TT.
 
     ``degree`` es el grado de la gravedad terrestre, o ``None`` para usar solo J2.
+    Si no se indica la atmósfera, usa la exponencial.
     Entre los pasos de 60 s interpola la posición y la velocidad. El error es menor
     que 1 m.
     """
@@ -231,7 +265,7 @@ def propagate(
 
     dynamics = OrbitDynamics(
         geopotential=Geopotential(degree) if degree else None,
-        drag=Drag(ballistic, 1.0, 1.0),
+        drag=Drag(ballistic, 1.0, 1.0, atmosphere or ExponentialAtmosphere()),
         solar_pressure=SolarPressure(1.0, _TYPICAL_AREA_TO_MASS, 1.5),
         sun_gravity=True,
         moon_gravity=True,
@@ -277,12 +311,21 @@ def orbital_components(states: Array, reference: Array) -> Array:
     return components
 
 
-def compare(orbit: RealOrbit, *, degree: int | None = None) -> RealComparison:
-    """Propagar con ODSS desde el primer estado medido y comparar los demás."""
+def compare(
+    orbit: RealOrbit,
+    *,
+    degree: int | None = None,
+    solar: bool = False,
+) -> RealComparison:
+    """Propagar con ODSS desde el primer estado medido y comparar los demás.
+
+    Con ``solar``, usa NRLMSISE-00 con la actividad solar de la fecha.
+    """
+    atmosphere = solar_activity(orbit) if solar else None
     t = np.concatenate([arc.t for arc in orbit.arcs])
     reference = np.concatenate([arc.states for arc in orbit.arcs])
     t0, duration = float(t[0]), float(np.max(t) - t[0])
-    ours = propagate(orbit.ballistic, t0, reference[0], duration, degree)(t)
+    ours = propagate(orbit.ballistic, t0, reference[0], duration, degree, atmosphere)(t)
     return RealComparison(
         orbit=orbit,
         t=t - t0,
@@ -292,11 +335,16 @@ def compare(orbit: RealOrbit, *, degree: int | None = None) -> RealComparison:
 
 
 def compare_all(
-    orbits: Sequence[RealOrbit], workers: int = 4, *, degree: int | None = None
+    orbits: Sequence[RealOrbit],
+    workers: int = 4,
+    *,
+    degree: int | None = None,
+    solar: bool = False,
 ) -> list[RealComparison]:
     """Comparar varias órbitas en procesos separados."""
     with ProcessPoolExecutor(workers) as pool:
-        return list(pool.map(partial(compare, degree=degree), orbits))
+        task = partial(compare, degree=degree, solar=solar)
+        return list(pool.map(task, orbits))
 
 
 def overlap_differences(orbit: RealOrbit) -> Array:
@@ -320,28 +368,32 @@ def overlap_differences(orbit: RealOrbit) -> Array:
 
 def drag_effect(
     orbits: Sequence[RealOrbit],
+    solar: Sequence[RealComparison],
     factors: Sequence[float] = (0.0, 1.0, 2.0),
     workers: int = 4,
 ) -> Table:
     """Repetir la comparación con el arrastre multiplicado por varios factores.
 
-    Usa la gravedad completa, para que no oculte el efecto del arrastre.
+    Usa la gravedad completa, para que no oculte el efecto del arrastre, y la
+    atmósfera exponencial. La última fila es ``solar``, la comparación de las mismas
+    órbitas con NRLMSISE-00.
 
     Separa la diferencia común a todos los satélites, que es la media, de la que
     cambia de uno a otro. Si es negativa, ODSS va por detrás.
     """
-    rows = []
+    cases: list[tuple[str, Sequence[RealComparison]]] = []
     for factor in factors:
         # Un arrastre mil millones de veces menor equivale a no tenerlo.
         changed = [
             replace(orbit, ballistic=orbit.ballistic / max(factor, 1e-9))
             for orbit in orbits
         ]
-        along = [
-            float(item.difference[-1, 1]) / 1e3
-            for item in compare_all(changed, workers, degree=MAX_DEGREE)
-        ]
-        label = f"× {factor:g}" if factor else "Sin arrastre"
+        label = f"Exponencial × {factor:g}" if factor else "Sin arrastre"
+        cases.append((label, compare_all(changed, workers, degree=MAX_DEGREE)))
+    cases.append(("NRLMSISE-00", solar))
+    rows = []
+    for label, items in cases:
+        along = [float(item.difference[-1, 1]) / 1e3 for item in items]
         rows.append(
             [
                 label,
@@ -349,40 +401,48 @@ def drag_effect(
                 format_number(float(np.std(along))),
             ]
         )
-    return Table(("Arrastre", "Media [km]", "Desviación estándar [km]"), rows)
+    return Table(("Atmósfera", "Media [km]", "Desviación estándar [km]"), rows)
 
 
 def real_orbit_report(
     simple: Sequence[RealComparison],
     full: Sequence[RealComparison],
+    solar: Sequence[RealComparison],
     drag: Table,
     files: Iterable[Path],
 ) -> Report:
     """Preparar el reporte de VAL-ORB-05 con órbitas de Spire y de Planet.
 
-    ``simple`` y ``full`` son los resultados de `compare_all` con las mismas órbitas,
-    solo con J2 y con la gravedad de grado `MAX_DEGREE`. ``drag`` es el resultado de
+    Los tres primeros son los resultados de `compare_all` con las mismas órbitas:
+    ``simple``, solo con J2; ``full``, con la gravedad de grado `MAX_DEGREE`, y
+    ``solar``, además con la atmósfera NRLMSISE-00. ``drag`` es el resultado de
     `drag_effect` con los satélites de Planet.
     """
     pairs = {
         source: [
             [item for item in items if item.orbit.source == source]
-            for items in (simple, full)
+            for items in (simple, full, solar)
         ]
         for source in ("Spire", "Planet")
     }
     spire, planet = pairs["Spire"], pairs["Planet"]
-    models = ("solo J2", f"grado {MAX_DEGREE}")
+    models = ("solo J2", f"grado {MAX_DEGREE}", "NRLMSISE-00")
     overlap = np.concatenate([overlap_differences(item.orbit) for item in spire[0]])
     apart = sum(item.plane[-1] > _OUTLIER for item in planet[1])
+    activity = []
+    for source, pair in pairs.items():
+        for sun in dict.fromkeys(solar_activity(item.orbit) for item in pair[2]):
+            flux, mean = format_number(sun.f107), format_number(sun.mean_f107)
+            activity.append(f"{flux} sfu, {mean} sfu y {sun.ap:.0f} en {source}")
     begin = min(float(item.orbit.arcs[0].t[0]) for item in simple)
     return Report(
         title="Órbitas de satélites reales",
         summary=(
             f"Compara ODSS con las órbitas medidas de {len(spire[0])} CubeSats de "
             f"Spire y {len(planet[0])} de Planet durante un día. ODSS parte de un "
-            "estado medido y predice el resto sin más ajustes, con dos modelos de la "
-            f"gravedad terrestre: solo J2, o todos los términos hasta {models[1]}."
+            "estado medido y predice el resto sin más ajustes, con tres modelos: "
+            f"gravedad con {models[0]}; gravedad hasta {models[1]}; y esta última con "
+            "la atmósfera NRLMSISE-00 en lugar de la exponencial."
         ),
         criteria=[
             Criterion(
@@ -411,7 +471,7 @@ def real_orbit_report(
                         "Altitud [km]",
                         "Inclinación [°]",
                         "Duración [h]",
-                        *(f"Planos, máximo, {model} [m]" for model in models),
+                        *(f"Planos, máximo, {model} [m]" for model in models[:2]),
                         *(f"Posición, máximo, {model} [km]" for model in models),
                     ),
                     [_row(pair) for pair in zip(*spire, strict=True)],
@@ -431,7 +491,7 @@ def real_orbit_report(
                 y_label="Separación [m]",
                 series=[
                     _points(model[0].upper() + model[1:], items, "plane")
-                    for model, items in zip(models, spire, strict=True)
+                    for model, items in zip(models[:2], spire, strict=False)
                 ],
                 limits=[("Límite", PLANE_LIMIT)],
             ),
@@ -450,12 +510,18 @@ def real_orbit_report(
         model=[
             "ODSS: gravedad terrestre, arrastre, presión solar y gravedad del Sol y la "
             "Luna. Los términos de la gravedad terrestre son los de EGM96.",
+            "NRLMSISE-00 usa la actividad solar del día UTC en que está la mitad de "
+            "cada órbita, y la mantiene constante. El flujo F10.7 del día anterior, su "
+            f"media de 81 días y el índice Ap son {'; '.join(activity)}. Salen del "
+            "archivo de CelesTrak que incluye GMAT R2026a. La atmósfera exponencial no "
+            "depende de la fecha.",
             "Spire: órbitas calculadas por UCAR con el GPS de cada satélite, en tramos "
             "de unas 2 horas con un estado por minuto. Donde dos tramos se solapan, "
             f"difieren {format_number(_percentile(overlap, 50))} m de mediana y "
             f"{format_number(_percentile(overlap, 95))} m en el percentil 95.",
-            "Planet: un estado al día de cada satélite, calculado por Planet con GPS y "
-            "radio. En 2015, su error medio en un satélite fue de 0,45 km.",
+            "Planet: un estado al día de cada satélite, a las 22:10 UTC, calculado "
+            "por Planet con GPS y radio. En 2015, su error medio en un satélite fue de "
+            "0,45 km.",
             "La separación de los planos incluye el nodo, la inclinación y sus "
             "oscilaciones, a la distancia del satélite. En Planet solo se conoce al "
             "cabo de 24 horas, sin las oscilaciones intermedias.",
@@ -468,7 +534,8 @@ def real_orbit_report(
         assumptions=[
             "El límite se fijó antes de descargar los datos. Solo se aplica a los "
             "planos orbitales. Los términos de la gravedad se añadieron a ODSS después "
-            "de ver la diferencia con solo J2.",
+            "de ver la diferencia con solo J2, y NRLMSISE-00, después de ver el "
+            "retraso con la atmósfera exponencial. No se ajustó ningún valor.",
             "Se comparan todos los satélites de Spire y los Flock de Planet, que son "
             "CubeSats 3U, con una altitud de 400 a 600 km.",
             "No se conocen la masa ni el área de los de Spire: se usan las de los "
@@ -478,14 +545,15 @@ def real_orbit_report(
             f"{models[1]}, {apart} de los {len(planet[1])} de Planet se apartan más de "
             f"{_OUTLIER:.0f} m del plano previsto. No se conoce la causa: podría ser "
             "una maniobra o un error en su estado.",
-            "Solo valida la órbita, en un único día.",
+            "Solo valida la órbita, durante un día de cada satélite: el 1 de marzo de "
+            "2025 en Spire, y las 24 horas siguientes a las 22:10 UTC de ese día en "
+            "Planet.",
             "Datos de Planet: © Planet Labs PBC, [CC BY-NC 4.0]"
             "(https://creativecommons.org/licenses/by-nc/4.0/deed.es), de "
             "[sus órbitas públicas](https://ephemerides.planet-labs.com/). Aquí solo "
             "se publican diferencias calculadas con ellos.",
             "Datos de Spire: [UCAR COSMIC]"
-            "(https://data.cosmic.ucar.edu/gnss-ro/spire/noaa/nrt/), del 1 de marzo "
-            "de 2025.",
+            "(https://data.cosmic.ucar.edu/gnss-ro/spire/noaa/nrt/).",
         ],
         configuration={
             **{
@@ -556,7 +624,7 @@ def _row(pair: Sequence[RealComparison]) -> list[str]:
         f"{first.orbit.altitude / 1e3:.0f}",
         f"{math.degrees(first.orbit.inclination):.1f}".replace(".", ","),
         f"{np.max(first.t) / 3600.0:.1f}".replace(".", ","),
-        *(format_number(float(np.max(item.plane))) for item in pair),
+        *(format_number(float(np.max(item.plane))) for item in pair[:2]),
         *(format_number(float(np.max(item.distance)) / 1e3) for item in pair),
     ]
 

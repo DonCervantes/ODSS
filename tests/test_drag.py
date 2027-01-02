@@ -96,13 +96,13 @@ def test_geodetic_altitude_matches_erfa(height: float) -> None:
 
 
 def test_acceleration_opposes_the_velocity_relative_to_the_air() -> None:
-    drag = Drag(4.0, 0.03, 2.2, ExponentialAtmosphere((Layer(0.0, 1e-12, 1e12),)))
+    drag = Drag(4.0, 0.03, 2.2)
     r, v = np.array([7e6, 0.0, 0.0]), np.array([0.0, 5000.0, 5000.0])
     relative = v - np.cross(OMEGA_EARTH * Z, r)
     expected = -0.5 * 1e-12 * 2.2 * 0.03 / 4.0 * np.linalg.norm(relative) * relative
-    np.testing.assert_allclose(drag.acceleration(r, v, Z), expected, rtol=1e-5)
+    np.testing.assert_allclose(drag.acceleration(r, v, Z, 1e-12), expected)
     # Un satélite que gira con la Tierra no siente arrastre.
-    still = drag.acceleration(r, np.cross(OMEGA_EARTH * Z, r), Z)
+    still = drag.acceleration(r, np.cross(OMEGA_EARTH * Z, r), Z, 1e-12)
     np.testing.assert_allclose(still, 0.0, atol=1e-25)
 
 

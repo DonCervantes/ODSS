@@ -47,7 +47,9 @@ def main() -> None:
     orbits = [*select(read_spire(spire)), *doves]
     simple = compare_all(orbits)
     full = compare_all(orbits, degree=MAX_DEGREE)
-    report = real_orbit_report(simple, full, drag_effect(doves), files)
+    solar = compare_all(orbits, degree=MAX_DEGREE, solar=True)
+    drag = drag_effect(doves, [x for x in solar if x.orbit.source == "Planet"])
+    report = real_orbit_report(simple, full, solar, drag, files)
     write_report(report, REPORT)
     for criterion in report.criteria:
         print(criterion.description, criterion.measured, criterion.passed)
